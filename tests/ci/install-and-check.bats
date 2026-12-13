@@ -114,12 +114,14 @@ STUB
   run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
   [ "$status" -eq 1 ]
   [[ "$output" == *"CODE_SIGNING_THUMBPRINT is not set"* ]]
+  # shellcheck disable=SC2016 # literal text on purpose
   grep -q 'ExpectedThumbprint \$thumbprint -Path' "$SCRIPT"
 }
 
 @test "signed: the Windows check strips spaces from the thumbprint before it calls the checker" {
   stage_installed_plugin '# SIG # Begin signature block'
   printf '#!/usr/bin/env bash\necho MINGW64_NT\n' > "$STUBS/uname"
+  # shellcheck disable=SC2016 # literal text on purpose
   printf '#!/usr/bin/env bash\necho "$#" > "$STUBS/ps-argc.txt"\necho "$*" > "$STUBS/ps-args.txt"\n' > "$STUBS/powershell"
   chmod +x "$STUBS/uname" "$STUBS/powershell"
   export STUBS
