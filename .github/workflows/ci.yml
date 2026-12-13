@@ -1,0 +1,199 @@
+name: ci
+
+# Same checks as the awesome-copilot intake, plus the tests of this repository.
+# ci-ok is the only required status check (see .github/rulesets/main.json).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VALLY_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  plugin-gates:
+    name: plugin-gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/awesome-copilot
+          ref: main
+          path: awesome-copilot
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI and the gate dependencies
+        working-directory: awesome-copilot
+        run: |
+          echo "awesome-copilot sha: $(git rev-parse HEAD)"
+          npm i -g @github/copilot
+          echo "copilot cli version: $(copilot --version | head -1)"
+          npm ci
+      - name: Build the listing payload
+        id: payload
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REF: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        run: echo "json=$(node .github/scripts/plugin-listing-payload.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Validate the listing entry (public submission policy)
+        env:
+          PAYLOAD: ${{ steps.payload.outputs.json }}
+        run: node .github/scripts/validate-listing-payload.mjs awesome-copilot "$PAYLOAD"
+      - name: Run the awesome-copilot quality gates
+        working-directory: awesome-copilot
+        env:
+          PAYLOAD: ${{ steps.payload.outputs.json }}
+        run: |
+          node .github/scripts/external-plugins/external-plugin-quality-gates.mjs \
+            --plugin-json "$PAYLOAD" --log-file "$RUNNER_TEMP/gates.log" > "$RUNNER_TEMP/gates.json"
+          cat "$RUNNER_TEMP/gates.json"
+          jq -r '.summary' "$RUNNER_TEMP/gates.json"
+          test "$(jq -r '.overall_status' "$RUNNER_TEMP/gates.json")" = "pass"
+      - name: Upload the gate log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-gates-log
+          path: |
+            ${{ runner.temp }}/gates.log
+            ${{ runner.temp }}/gates.json
+          if-no-files-found: ignore
+
+  marketplace-install:
+    name: marketplace-install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        run: |
+          npm i -g @github/copilot
+          echo "copilot cli version: $(copilot --version | head -1)"
+      - name: Install the plugin from the local marketplace
+        run: |
+          ISO="$RUNNER_TEMP/isolated"
+          mkdir -p "$ISO/home" "$ISO/copilot" "$ISO/config" "$ISO/cache" "$ISO/data" "$ISO/state"
+          export HOME="$ISO/home" USERPROFILE="$ISO/home" COPILOT_HOME="$ISO/copilot"
+          export XDG_CONFIG_HOME="$ISO/config" XDG_CACHE_HOME="$ISO/cache"
+          export XDG_DATA_HOME="$ISO/data" XDG_STATE_HOME="$ISO/state"
+          VERSION="$(jq -r .version plugin.json)"
+          copilot plugin marketplace add "$GITHUB_WORKSPACE"
+          copilot plugin install norma@norma-copilot
+          copilot plugin list | tee "$ISO/list.txt"
+          grep -F "norma@norma-copilot (v$VERSION)" "$ISO/list.txt"
+
+  versions:
+    name: versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-versions.sh
+
+  powershell:
+    name: powershell
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install PSScriptAnalyzer and Pester
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: PSScriptAnalyzer
+        run: |
+          $PSVersionTable.PSVersion
+          $findings = @('scripts', '.github/scripts' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings .github/PSScriptAnalyzerSettings.psd1 })
+          $findings | Format-Table RuleName, ScriptName, Line, Message -AutoSize | Out-String -Width 200
+          if ($findings.Count -gt 0) { throw "PSScriptAnalyzer reported $($findings.Count) finding(s)" }
+      - name: Pester
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests -CI
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ShellCheck 0.12.0 (image pinned by digest)
+        run: |
+          git ls-files '*.sh' '*.bats' | xargs docker run --rm -v "$PWD:/mnt" -w /mnt \
+            koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+
+  bats:
+    name: bats (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Run bats
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bash --version | head -1
+          bats -r tests
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || { echo "a job ended with: $result"; exit 1; }
+          done
