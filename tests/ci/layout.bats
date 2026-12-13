@@ -74,9 +74,12 @@ jq_root() {
   grep -q '^description: .\+' "$ROOT/skills/norma-status/SKILL.md"
 }
 
-@test "no json file starts with a BOM" {
-  for f in plugin.json mcp.json config/norma.json .github/plugin/marketplace.json \
-    com.github.copilot/hooks/hooks.json; do
-    [ "$(head -c 3 "$ROOT/$f" | od -An -tx1 | tr -d ' ')" != "efbbbf" ] || { echo "BOM in $f"; return 1; }
-  done
+@test "no committed json file starts with a BOM" {
+  cd "$ROOT"
+  local count=0 f
+  while IFS= read -r f; do
+    count=$((count + 1))
+    [ "$(head -c 3 "$f" | od -An -tx1 | tr -d ' ')" != "efbbbf" ] || { echo "BOM in $f"; return 1; }
+  done < <(git ls-files '*.json')
+  [ "$count" -ge 10 ]
 }
