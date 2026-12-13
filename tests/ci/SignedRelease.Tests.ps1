@@ -24,7 +24,10 @@ BeforeAll {
 
     function script:Invoke-Git {
         param([string]$Directory, [string[]]$Arguments)
-        $output = & git -C $Directory @Arguments 2>&1
+        # Windows PowerShell 5.1 turns a git warning on stderr into an error record: judge by the exit code.
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { $output = & git -C $Directory @Arguments 2>&1 } finally { $ErrorActionPreference = $previous }
         if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $output" }
         return $output
     }
