@@ -63,3 +63,10 @@ setup() {
   echo "$job" | grep -q 'persist-credentials: false'
   ! echo "$job" | grep -q '^      contents: write'
 }
+
+@test "every job after the skippable jobs has a status function in its if" {
+  for job in sign tag-signed verify-signed publish bump-marketplace-ref post-release-install; do
+    block="$(awk -v j="  $job:" '$0==j{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+    echo "$block" | grep -q '^    if: \${{ !cancelled() && ' || { echo "job $job has no status function in its if"; return 1; }
+  done
+}

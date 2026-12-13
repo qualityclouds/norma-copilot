@@ -117,7 +117,7 @@ jobs:
 
   sign:
     name: sign
-    if: vars.CODE_SIGNING_ENABLED == 'true'
+    if: ${{ !cancelled() && vars.CODE_SIGNING_ENABLED == 'true' && needs.main-ancestry.result == 'success' && needs.checks.result == 'success' && needs.tag-version.result == 'success' }}
     needs: [main-ancestry, checks, tag-version]
     runs-on: windows-latest
     environment: code-signing
@@ -166,6 +166,7 @@ jobs:
   tag-signed:
     name: tag-signed
     needs: [sign]
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
     runs-on: windows-latest
     environment: code-signing
     permissions:
@@ -237,7 +238,7 @@ jobs:
   bump-marketplace-ref:
     name: bump-marketplace-ref
     needs: [publish]
-    if: needs.publish.result == 'success'
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -271,7 +272,7 @@ jobs:
   post-release-install:
     name: post-release-install (${{ matrix.os }})
     needs: [publish]
-    if: needs.publish.result == 'success'
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
