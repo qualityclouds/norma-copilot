@@ -14,9 +14,10 @@ name: release
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID = the Azure identity of the signer
 # The identity needs an OIDC federated credential for the GitHub environment "code-signing"
 # (subject repo:qualityclouds/norma-copilot:environment:code-signing). No client secret is stored.
-# The job tag-signed moves the tag with a token of a GitHub App used only for releases: the
-# repository variable RELEASE_APP_ID and the secret RELEASE_APP_PRIVATE_KEY of the environment
-# "code-signing". The GITHUB_TOKEN cannot change release tags (the release-tags ruleset). An
+# The job tag-signed moves the tag with a token of the tag GitHub App, used only to move release
+# tags: the repository variable RELEASE_APP_ID and the secret RELEASE_APP_PRIVATE_KEY of the
+# environment "code-signing" (the only environment that holds this key, and it needs DevOps
+# approval). The GITHUB_TOKEN cannot change release tags (the release-tags ruleset). An
 # administrator applies the ruleset with RELEASE_APP_ID set: RELEASE_APP_ID=<app id> bash
 # .github/scripts/apply-rulesets.sh qualityclouds/norma-copilot .github/rulesets/tags.json
 # The environment allows only release tags: bash .github/scripts/apply-environment.sh
@@ -42,10 +43,13 @@ name: release
 # marketplace on main lists the previous release until that pull request is merged, so the install
 # check does not use it). Pushes made with the default GITHUB_TOKEN do not start the
 # ci workflow, so the required ci-ok check would never run on that pull request: the job uses a
-# token of the release GitHub App (contents and pull requests write), whose pushes start ci. No
+# token of the pull request GitHub App (contents and pull requests write), whose pushes start ci. No
 # long-lived token is stored as a repository secret. The job runs in the environment "release-pr"
-# (no reviewers, only release tags deploy to it), which holds the secret RELEASE_APP_PRIVATE_KEY
-# too: bash .github/scripts/apply-environment.sh qualityclouds/norma-copilot
+# (no reviewers, only release tags deploy to it), which holds the secret RELEASE_PR_APP_PRIVATE_KEY
+# of a second GitHub App, the pull request App (repository variable RELEASE_PR_APP_ID). That App has
+# only contents and pull requests write and is NOT a bypass actor of the release-tags ruleset, so a
+# job without approval cannot move a release tag. The tag App key is never in release-pr. Apply the
+# environment: bash .github/scripts/apply-environment.sh qualityclouds/norma-copilot
 # .github/environments/release-pr.json
 #
 # The plugin gates of the release run with the awesome-copilot commit and the Copilot CLI version
@@ -256,12 +260,12 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Create a token of the release GitHub App
+      - name: Create a token of the pull request GitHub App
         id: app-token
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.RELEASE_PR_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PR_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

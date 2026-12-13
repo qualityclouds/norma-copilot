@@ -82,11 +82,14 @@ setup() {
   done
 }
 
-@test "bump-marketplace-ref opens the pull request with a release app token in a tag-only environment" {
+@test "bump-marketplace-ref opens the pull request with a pull request app token, not the tag app, in a tag-only environment" {
   job="$(awk '/^  bump-marketplace-ref:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
   echo "$job" | grep -q 'actions/create-github-app-token@'
   echo "$job" | grep -q 'permission-pull-requests: write'
   echo "$job" | grep -q 'environment: release-pr'
+  echo "$job" | grep -q 'vars.RELEASE_PR_APP_ID'
+  echo "$job" | grep -q 'secrets.RELEASE_PR_APP_PRIVATE_KEY'
+  run ! grep -qE 'vars.RELEASE_APP_ID|secrets.RELEASE_APP_PRIVATE_KEY' <<<"$job"
   echo "$job" | grep -q 'persist-credentials: false'
   run ! grep -q 'RELEASE_PR_TOKEN' "$RELEASE"
 }
