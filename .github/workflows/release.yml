@@ -1,0 +1,150 @@
+name: release
+
+# Runs on a tag vMAJOR.MINOR.PATCH. The tag must equal "v" + the plugin.json version.
+#
+# Authenticode signing is OFF until a code-signing certificate exists
+# (qualityhub_specs, specs/decisions/code-signing.md, section 7).
+#
+# To switch it on, an administrator sets these repository variables
+# (Settings > Secrets and variables > Actions > Variables):
+#   CODE_SIGNING_ENABLED       = true
+#   CODE_SIGNING_KEY_VAULT_URL = https://<vault>.vault.azure.net
+#   CODE_SIGNING_CERTIFICATE   = <certificate name in the Key Vault>
+#   CODE_SIGNING_TIMESTAMP_URL = <RFC 3161 timestamp server of the certificate authority>
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID = the Azure identity of the signer
+# The identity needs an OIDC federated credential for the GitHub environment "code-signing"
+# (subject repo:qualityclouds/norma-copilot:environment:code-signing). No client secret is stored.
+# The environment allows only release tags: bash .github/scripts/apply-environment.sh
+# qualityclouds/norma-copilot .github/environments/code-signing.json
+# The key stays in the Key Vault HSM. If DevOps buys a CA cloud signing service instead,
+# only the "Sign" step changes.
+#
+# With signing on, the release signs every tracked .ps1 and .psm1 file, commits the signed files on
+# top of the tagged commit, and moves the tag to that commit (marketplace installs clone the tag).
+# main keeps the unsigned sources.
+#
+# Recovery when a run fails after the tag moved: the tag must point to the commit that was
+# pushed, so put it back and push it again:
+#   git tag -f vX.Y.Z <pushed commit> && git push --force origin refs/tags/vX.Y.Z
+# (a repository admin does this: the release-tags ruleset limits tag changes to admins), then run
+# the failed workflow again or push the tag again.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  tag-version:
+    name: tag-version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-versions.sh "$GITHUB_REF_NAME"
+
+  sign:
+    name: sign
+    if: vars.CODE_SIGNING_ENABLED == 'true'
+    needs: [checks, tag-version]
+    runs-on: windows-latest
+    environment: code-signing
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Install AzureSignTool
+        shell: powershell
+        run: dotnet tool install --global AzureSignTool --version 8.0.0
+      - name: Sign every PowerShell file of the plugin
+        shell: powershell
+        env:
+          KEY_VAULT_URL: ${{ vars.CODE_SIGNING_KEY_VAULT_URL }}
+          CERTIFICATE: ${{ vars.CODE_SIGNING_CERTIFICATE }}
+          TIMESTAMP_URL: ${{ vars.CODE_SIGNING_TIMESTAMP_URL }}
+        run: |
+          $token = az account get-access-token --resource https://vault.azure.net --query accessToken -o tsv
+          $files = @(git ls-files '*.ps1' '*.psm1')
+          if ($files.Count -eq 0) { throw 'no PowerShell file to sign' }
+          foreach ($file in $files) {
+            AzureSignTool sign -kvu $env:KEY_VAULT_URL -kvc $env:CERTIFICATE -kva $token `
+              -tr $env:TIMESTAMP_URL -td sha256 -fd sha256 $file
+            if ($LASTEXITCODE -ne 0) { throw "signing failed for $file" }
+          }
+      - name: Verify the signatures (code-signing R2)
+        shell: powershell
+        run: .github/scripts/Test-AuthenticodeSignatures.ps1 -Path .
+      - name: Pack the signed files
+        shell: bash
+        run: git ls-files '*.ps1' '*.psm1' | tar -cf - -T - > "$RUNNER_TEMP/signed-ps1.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-ps1
+          path: ${{ runner.temp }}/signed-ps1.tar
+          if-no-files-found: error
+
+  tag-signed:
+    name: tag-signed
+    needs: [sign]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-ps1
+          path: ${{ runner.temp }}/signed
+      - name: Put the signed files over the checkout
+        run: tar -xf - < "$RUNNER_TEMP/signed/signed-ps1.tar"
+      - name: Commit the signed files and move the tag
+        run: bash .github/scripts/commit-signed-files.sh "$TAG" "$GITHUB_SHA"
+      - name: Clone the tag fresh
+        run: git -c advice.detachedHead=false clone --quiet --branch "$TAG" "file:///$(pwd -W)" "$RUNNER_TEMP/clone"
+      - name: Verify the signatures on the fresh clone
+        shell: powershell
+        run: |
+          .github/scripts/Test-AuthenticodeSignatures.ps1 -Path "$env:RUNNER_TEMP\clone"
+          if ($LASTEXITCODE -ne 0) { throw 'the signed commit has files without a valid signature' }
+      - name: Push the moved tag
+        run: git push --force origin "refs/tags/$TAG"
+
+  publish:
+    name: publish
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.tag-version.result == 'success' && needs.sign.result != 'failure' && needs.tag-signed.result != 'failure' && (vars.CODE_SIGNING_ENABLED != 'true' || needs.tag-signed.result == 'success') }}
+    needs: [checks, tag-version, sign, tag-signed]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Create the release
+        run: gh release create "$TAG" --verify-tag --title "${TAG#v}" --generate-notes
