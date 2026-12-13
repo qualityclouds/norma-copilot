@@ -1,3 +1,9 @@
+BeforeDiscovery {
+    # The trust store of the machine needs administrator rights: without them the trusted cases are skipped.
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $script:IsAdmin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
 BeforeAll {
     $script:Checker = Join-Path $PSScriptRoot '..\..\.github\scripts\Test-AuthenticodeSignatures.ps1'
     $script:Dir = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
@@ -33,6 +39,7 @@ BeforeAll {
 
     function script:Remove-CertificateTrust {
         param($Certificate)
+        if (-not $Certificate) { return }
         foreach ($store in 'LocalMachine\Root', 'LocalMachine\TrustedPublisher', 'CurrentUser\My') {
             Remove-Item -Path "Cert:\$store\$($Certificate.Thumbprint)" -ErrorAction SilentlyContinue
         }
@@ -83,8 +90,8 @@ Describe 'Test-AuthenticodeSignatures' {
     }
 
     # The trusted cases need the certificate in LocalMachine Root and TrustedPublisher.
-    # That needs administrator rights, so they run only on the CI runner.
-    It 'accepts a trusted signature with a timestamp' -Tag 'RequiresAdmin' {
+    # That needs administrator rights, so they run only on the CI runner or in an elevated session.
+    It 'accepts a trusted signature with a timestamp' -Tag 'RequiresAdmin' -Skip:(-not $script:IsAdmin) {
         $file = New-TestScript -Name 'trusted.ps1'
         $cert = New-CodeSigningCertificate
         Add-CertificateTrust -Certificate $cert
@@ -99,7 +106,7 @@ Describe 'Test-AuthenticodeSignatures' {
         }
     }
 
-    It 'rejects a trusted signature that has no timestamp' -Tag 'RequiresAdmin' {
+    It 'rejects a trusted signature that has no timestamp' -Tag 'RequiresAdmin' -Skip:(-not $script:IsAdmin) {
         $file = New-TestScript -Name 'notimestamp.ps1'
         $cert = New-CodeSigningCertificate
         Add-CertificateTrust -Certificate $cert

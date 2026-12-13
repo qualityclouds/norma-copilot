@@ -1,3 +1,9 @@
+BeforeDiscovery {
+    # The trust store of the machine needs administrator rights: without them the trusted cases are skipped.
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $script:IsAdmin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
 BeforeAll {
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $script:Checker = Join-Path $script:Root '.github\scripts\Test-AuthenticodeSignatures.ps1'
@@ -49,6 +55,7 @@ BeforeAll {
 
     function script:Remove-TrustedCertificate {
         param($Certificate)
+        if (-not $Certificate) { return }
         foreach ($store in 'LocalMachine\Root', 'LocalMachine\TrustedPublisher', 'CurrentUser\My') {
             Remove-Item -Path "Cert:\$store\$($Certificate.Thumbprint)" -ErrorAction SilentlyContinue
         }
@@ -85,7 +92,7 @@ AfterAll {
     Remove-Item -Recurse -Force $script:Work -ErrorAction SilentlyContinue
 }
 
-Describe 'Signed release roundtrip' -Tag 'RequiresAdmin' {
+Describe 'Signed release roundtrip' -Tag 'RequiresAdmin' -Skip:(-not $script:IsAdmin) {
     BeforeAll {
         $script:Cert = New-TrustedCertificate
         $script:Clone = Invoke-SignedRelease -Certificate $script:Cert
