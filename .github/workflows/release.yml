@@ -305,6 +305,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
       CLI_VERSION: ${{ needs.pins.outputs.copilot_cli_version || 'latest' }}
+      SIGNED: ${{ vars.CODE_SIGNING_ENABLED == 'true' && 'signed' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -323,4 +324,4 @@ jobs:
           mkdir -p "$MARKETPLACE/.github/plugin"
           cp .github/plugin/marketplace.json "$MARKETPLACE/.github/plugin/marketplace.json"
           bash .github/scripts/set-marketplace-ref.sh "$TAG" "$MARKETPLACE/.github/plugin/marketplace.json"
-          bash .github/scripts/install-and-check.sh "$MARKETPLACE" "$(jq -r .version plugin.json)"
+          bash .github/scripts/install-and-check.sh "$MARKETPLACE" "$(jq -r .version plugin.json)" "$SIGNED"

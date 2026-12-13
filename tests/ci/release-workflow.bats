@@ -95,3 +95,9 @@ setup() {
   run ! grep -q 'Install from the public marketplace' "$RELEASE"
   run ! grep -q 'ref=main' "$RELEASE"
 }
+
+@test "post-release-install checks the signatures of the installed files when signing is on" {
+  job="$(awk '/^  post-release-install:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  echo "$job" | grep -q "SIGNED: \${{ vars.CODE_SIGNING_ENABLED == 'true' && 'signed' || '' }}"
+  echo "$job" | grep -q 'install-and-check.sh .* "\$SIGNED"'
+}

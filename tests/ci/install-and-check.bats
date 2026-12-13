@@ -61,3 +61,59 @@ teardown() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"usage"* ]]
 }
+
+# Signature check of the installed files (signing on). The stub install copies $FILES into the
+# CLI home, as a github source install would.
+
+stage_installed_plugin() {
+  FILES="$(mktemp -d)"
+  export FILES
+  local dir="$FILES/installed-plugins/norma-copilot/norma"
+  mkdir -p "$dir/hooks"
+  echo '{"name":"norma"}' > "$dir/plugin.json"
+  printf '%s\n' "$1" > "$dir/hooks/run.ps1"
+  cat > "$STUBS/copilot" << 'STUB'
+#!/usr/bin/env bash
+[ "$1 $2" = "plugin list" ] && echo "norma@norma-copilot (v$STUB_VERSION)"
+[ "$1 $2" = "plugin install" ] && cp -R "$FILES/." "$COPILOT_HOME/"
+exit 0
+STUB
+}
+
+@test "signed: accepts installed files with a signature block and a passing checker" {
+  stage_installed_plugin '# SIG # Begin signature block'
+  AUTHENTICODE_CHECKER=true run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"signatures of the installed files are valid"* ]]
+}
+
+@test "signed: fails when an installed .ps1 has no signature block" {
+  stage_installed_plugin 'Write-Output 1'
+  AUTHENTICODE_CHECKER=true run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"without a signature block"* ]]
+}
+
+@test "signed: fails when the Authenticode checker rejects the files" {
+  stage_installed_plugin '# SIG # Begin signature block'
+  AUTHENTICODE_CHECKER=false run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no valid Authenticode signature"* ]]
+}
+
+@test "signed: fails when the installed plugin files cannot be found" {
+  AUTHENTICODE_CHECKER=true run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot find the installed plugin files"* ]]
+}
+
+@test "unsigned runs do not look at signatures" {
+  AUTHENTICODE_CHECKER=false run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
+  [ "$status" -eq 0 ]
+}
+
+@test "fails when the third argument is not 'signed'" {
+  run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'signed' or nothing"* ]]
+}
