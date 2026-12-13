@@ -80,3 +80,9 @@ teardown() {
   [ "$status" -eq 0 ]
   [ "$(jq -S . "$WORK/body.json")" = "$(jq -S . "$ROOT/.github/rulesets/tags.json")" ]
 }
+
+@test "the main ruleset drops an approval after a new push and needs the approval to be on the last push" {
+  run jq -e '.rules[] | select(.type == "pull_request") | .parameters
+    | .dismiss_stale_reviews_on_push == true and .require_last_push_approval == true' "$RULESET"
+  [ "$status" -eq 0 ]
+}
