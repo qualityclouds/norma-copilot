@@ -79,3 +79,14 @@ teardown() {
   run grep -q -- "--method" "$CALLS"
   [ "$status" -ne 0 ]
 }
+
+@test "the release-pr environment has no reviewers and allows only release tags" {
+  file="$ROOT/.github/environments/release-pr.json"
+  [ "$(jq -r .name "$file")" = "release-pr" ]
+  [ "$(jq -c .tag_patterns "$file")" = '["v*.*.*"]' ]
+  [ "$(jq -c .reviewer_teams "$file")" = "[]" ]
+  [ "$(jq -r .deployment_branch_policy.custom_branch_policies "$file")" = "true" ]
+  run bash "$ROOT/.github/scripts/apply-environment.sh" acme/repo "$file"
+  [ "$status" -eq 0 ]
+  grep -q -- "--method PUT repos/acme/repo/environments/release-pr" "$CALLS"
+}

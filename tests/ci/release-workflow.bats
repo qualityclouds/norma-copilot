@@ -77,3 +77,12 @@ setup() {
     echo "$block" | grep -qF "if: \${{ github.triggering_actor != format('{0}[bot]', vars.RELEASE_APP_SLUG) }}" || { echo "job $job has no release app guard"; return 1; }
   done
 }
+
+@test "bump-marketplace-ref opens the pull request with a release app token in a tag-only environment" {
+  job="$(awk '/^  bump-marketplace-ref:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  echo "$job" | grep -q 'actions/create-github-app-token@'
+  echo "$job" | grep -q 'permission-pull-requests: write'
+  echo "$job" | grep -q 'environment: release-pr'
+  echo "$job" | grep -q 'persist-credentials: false'
+  ! grep -q 'RELEASE_PR_TOKEN' "$RELEASE"
+}

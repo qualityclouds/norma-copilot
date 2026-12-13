@@ -39,9 +39,12 @@ name: release
 # source with "ref": "vX.Y.Z". After the release is published, bump-marketplace-ref opens a pull
 # request on main that moves the ref to the new tag, and post-release-install installs the plugin
 # from that tag with the Copilot CLI. Pushes made with the default GITHUB_TOKEN do not start the
-# ci workflow, so the required ci-ok check would never run on that pull request: an administrator
-# stores a token that may open pull requests as the secret RELEASE_PR_TOKEN (optional, it replaces
-# the default token in that job only).
+# ci workflow, so the required ci-ok check would never run on that pull request: the job uses a
+# token of the release GitHub App (contents and pull requests write), whose pushes start ci. No
+# long-lived token is stored as a repository secret. The job runs in the environment "release-pr"
+# (no reviewers, only release tags deploy to it), which holds the secret RELEASE_APP_PRIVATE_KEY
+# too: bash .github/scripts/apply-environment.sh qualityclouds/norma-copilot
+# .github/environments/release-pr.json
 #
 # The plugin gates of the release run with the awesome-copilot commit and the Copilot CLI version
 # that passed on the merged main commit (job pins reads them from the ci run on main), so a change
@@ -245,21 +248,29 @@ jobs:
     needs: [publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: release-pr
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     env:
-      GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
       TAG: ${{ github.ref_name }}
     steps:
+      - name: Create a token of the release GitHub App
+        id: app-token
+        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
-          persist-credentials: true
+          persist-credentials: false
       - name: Point the marketplace entry at the released tag
         run: bash .github/scripts/set-marketplace-ref.sh "$TAG"
       - name: Open the pull request on main
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           if git diff --quiet; then
             echo "the marketplace entry already points to $TAG"
@@ -270,7 +281,9 @@ jobs:
           git add .github/plugin/marketplace.json
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet -m "Point the marketplace entry at $TAG"
-          git push origin "$BRANCH"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push origin "$BRANCH"
           gh pr create --base main --head "$BRANCH" --title "Point the marketplace entry at $TAG" \
             --body "Marketplace installs get the released tag. This pull request moves the ref of the plugin source to $TAG."
 
