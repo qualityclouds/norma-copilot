@@ -32,8 +32,10 @@ find_installed_plugin() {
 }
 
 default_authenticode_checker() {
+  local thumbprint
+  thumbprint="$(printf '%s' "${CODE_SIGNING_THUMBPRINT:-}" | tr -d '[:space:]')"
   case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*) echo "powershell -NoProfile -File $(dirname "$0")/Test-AuthenticodeSignatures.ps1 -ExpectedThumbprint ${CODE_SIGNING_THUMBPRINT:-} -Path" ;;
+    MINGW* | MSYS* | CYGWIN*) echo "powershell -NoProfile -File $(dirname "$0")/Test-AuthenticodeSignatures.ps1 -ExpectedThumbprint $thumbprint -Path" ;;
   esac
 }
 

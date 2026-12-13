@@ -114,7 +114,19 @@ STUB
   run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
   [ "$status" -eq 1 ]
   [[ "$output" == *"CODE_SIGNING_THUMBPRINT is not set"* ]]
-  grep -q 'ExpectedThumbprint \${CODE_SIGNING_THUMBPRINT:-} -Path' "$SCRIPT"
+  grep -q 'ExpectedThumbprint \$thumbprint -Path' "$SCRIPT"
+}
+
+@test "signed: the Windows check strips spaces from the thumbprint before it calls the checker" {
+  stage_installed_plugin '# SIG # Begin signature block'
+  printf '#!/usr/bin/env bash\necho MINGW64_NT\n' > "$STUBS/uname"
+  printf '#!/usr/bin/env bash\necho "$#" > "$STUBS/ps-argc.txt"\necho "$*" > "$STUBS/ps-args.txt"\n' > "$STUBS/powershell"
+  chmod +x "$STUBS/uname" "$STUBS/powershell"
+  export STUBS
+  CODE_SIGNING_THUMBPRINT='a1 b2 c3 d4' run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUBS/ps-argc.txt")" -eq 7 ]
+  grep -q -- '-ExpectedThumbprint a1b2c3d4 -Path' "$STUBS/ps-args.txt"
 }
 
 @test "unsigned runs do not look at signatures" {
