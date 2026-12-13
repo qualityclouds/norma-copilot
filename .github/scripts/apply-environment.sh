@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Creates or updates a GitHub environment so that only release tags can deploy to it.
+# Creates or updates a GitHub environment so that only release tags can deploy to it, and only
+# after a reviewer of the teams in "reviewer_teams" approves the run (the author cannot approve).
 # Usage: apply-environment.sh OWNER/REPO ENVIRONMENT_JSON
 # gh must be on PATH and signed in with admin rights on the repository. Safe to run again.
 set -eu
@@ -9,9 +10,22 @@ die() {
   exit 1
 }
 
+reviewers_json() {
+  local repo="$1" file="$2" slug id
+  while IFS= read -r slug; do
+    id="$(gh api "orgs/${repo%%/*}/teams/$slug" --jq .id)"
+    [ -n "$id" ] || die "team not found: $slug"
+    jq -n --argjson id "$id" '{type: "Team", id: $id}'
+  done < <(jq -r '.reviewer_teams[]?' "$file" | tr -d '\r') | jq -s .
+}
+
 put_environment() {
-  local repo="$1" file="$2" name="$3"
-  jq '{deployment_branch_policy: .deployment_branch_policy}' "$file" |
+  local repo="$1" file="$2" name="$3" reviewers
+  reviewers="$(reviewers_json "$repo" "$file")"
+  jq -e --slurpfile cfg "$file" 'length == ($cfg[0].reviewer_teams | length)' <<< "$reviewers" > /dev/null ||
+    die "a reviewer team of $file was not found"
+  jq --argjson reviewers "$reviewers" \
+    '{deployment_branch_policy, reviewers: $reviewers, prevent_self_review: (.prevent_self_review // false)}' "$file" |
     gh api --method PUT "repos/$repo/environments/$name" --input - > /dev/null
 }
 

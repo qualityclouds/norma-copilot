@@ -1,0 +1,2 @@
+# Changes to the workflows, rulesets, environments and scripts need a DevOps review (main ruleset: require_code_owner_review).
+.github/ @qualityclouds/devops

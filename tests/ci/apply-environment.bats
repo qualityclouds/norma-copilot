@@ -11,7 +11,9 @@ setup() {
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
 case "$*" in
+  *"--method PUT"*) cat > "$(dirname "$CALLS")/body.json" ;;
   *"--method"*) cat > /dev/null 2>&1 || true ;;
+  *"/teams/"*) printf '%s' "${TEAM_ID-555}" ;;
   *) printf '%s' "$POLICY_ID" ;;
 esac
 FAKE
@@ -54,4 +56,26 @@ teardown() {
   [ "$(jq -c .tag_patterns "$ENV_FILE")" = '["v*.*.*"]' ]
   [ "$(jq -r .deployment_branch_policy.custom_branch_policies "$ENV_FILE")" = "true" ]
   [ "$(jq -r .deployment_branch_policy.protected_branches "$ENV_FILE")" = "false" ]
+}
+
+@test "the environment requires DevOps reviewers and no self review" {
+  [ "$(jq -c .reviewer_teams "$ENV_FILE")" = '["devops"]' ]
+  [ "$(jq -r .prevent_self_review "$ENV_FILE")" = "true" ]
+}
+
+@test "the PUT sends the reviewers and prevent_self_review with the branch policy" {
+  run bash "$ROOT/.github/scripts/apply-environment.sh" acme/repo "$ENV_FILE"
+  [ "$status" -eq 0 ]
+  grep -q -- "orgs/acme/teams/devops" "$CALLS"
+  [ "$(jq -c '.reviewers' "$WORK/body.json")" = '[{"type":"Team","id":555}]' ]
+  [ "$(jq -r '.prevent_self_review' "$WORK/body.json")" = "true" ]
+  [ "$(jq -r '.deployment_branch_policy.custom_branch_policies' "$WORK/body.json")" = "true" ]
+}
+
+@test "fails and sends nothing when a reviewer team is not found" {
+  TEAM_ID="" run bash "$ROOT/.github/scripts/apply-environment.sh" acme/repo "$ENV_FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"reviewer team"* ]]
+  run grep -q -- "--method" "$CALLS"
+  [ "$status" -ne 0 ]
 }

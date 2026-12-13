@@ -56,6 +56,8 @@ teardown() {
   [ "$(jq -r '.rules[] | select(.type=="required_status_checks") | .parameters.required_status_checks[0].context' "$RULESET")" = "ci-ok" ]
   [ "$(jq -r '.rules[] | select(.type=="required_status_checks") | .parameters.required_status_checks[0].integration_id' "$RULESET")" = "15368" ]
   [ "$(jq -r '[.rules[].type] | sort | join(",")' "$RULESET")" = "deletion,non_fast_forward,pull_request,required_status_checks" ]
+  [ "$(jq -r '.rules[] | select(.type=="pull_request") | .parameters.required_approving_review_count' "$RULESET")" = "1" ]
+  [ "$(jq -r '.rules[] | select(.type=="pull_request") | .parameters.require_code_owner_review' "$RULESET")" = "true" ]
   [ "$(jq -c '.bypass_actors' "$RULESET")" = '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"pull_request"}]' ]
 }
 
