@@ -37,8 +37,10 @@ name: release
 #
 # Marketplace installs (rule 31a) get the released tag, not main: the marketplace entry is a github
 # source with "ref": "vX.Y.Z". After the release is published, bump-marketplace-ref opens a pull
-# request on main that moves the ref to the new tag, and post-release-install installs the plugin
-# from that tag with the Copilot CLI. Pushes made with the default GITHUB_TOKEN do not start the
+# request on main that moves the ref and the version of the entry to the new tag, and
+# post-release-install installs the plugin from that tag with the Copilot CLI (the public
+# marketplace on main lists the previous release until that pull request is merged, so the install
+# check does not use it). Pushes made with the default GITHUB_TOKEN do not start the
 # ci workflow, so the required ci-ok check would never run on that pull request: the job uses a
 # token of the release GitHub App (contents and pull requests write), whose pushes start ci. No
 # long-lived token is stored as a repository secret. The job runs in the environment "release-pr"
@@ -285,7 +287,7 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push origin "$BRANCH"
           gh pr create --base main --head "$BRANCH" --title "Point the marketplace entry at $TAG" \
-            --body "Marketplace installs get the released tag. This pull request moves the ref of the plugin source to $TAG."
+            --body "Marketplace installs get the released tag. This pull request moves the ref and the version of the plugin entry to $TAG."
 
   post-release-install:
     name: post-release-install (${{ matrix.os }})
@@ -321,7 +323,3 @@ jobs:
           cp .github/plugin/marketplace.json "$MARKETPLACE/.github/plugin/marketplace.json"
           bash .github/scripts/set-marketplace-ref.sh "$TAG" "$MARKETPLACE/.github/plugin/marketplace.json"
           bash .github/scripts/install-and-check.sh "$MARKETPLACE" "$(jq -r .version plugin.json)"
-      - name: Install from the public marketplace (what a user runs)
-        run: |
-          REF="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/plugin/marketplace.json?ref=main" --jq .content | base64 -d | jq -r '.plugins[0].source.ref')"
-          bash .github/scripts/install-and-check.sh "$GITHUB_REPOSITORY" "${REF#v}"

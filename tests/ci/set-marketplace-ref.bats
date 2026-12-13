@@ -17,14 +17,14 @@ teardown() {
   [ "$status" -eq 0 ]
   [ "$(jq -r '.plugins[0].source.ref' "$FILE")" = "v1.3.0" ]
   [ "$(jq -r '.plugins[0].source.repo' "$FILE")" = "qualityclouds/norma-copilot" ]
-  [ "$(jq -r '.plugins[0].version' "$FILE")" = "1.2.3" ]
+  [ "$(jq -r '.plugins[0].version' "$FILE")" = "1.3.0" ]
 }
 
 @test "rejects a tag that is not a release tag" {
   run bash "$SCRIPT" main "$FILE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"not a release tag"* ]]
-  [ "$(jq -r '.plugins[0].source.ref' "$FILE")" = "v1.2.2" ]
+  [ "$(jq -r '.plugins[0].source.ref' "$FILE")" = "v1.2.3" ]
 }
 
 @test "rejects a file without the plugin" {
@@ -52,4 +52,5 @@ teardown() {
   [ "$status" -eq 0 ]
   [ "$(jq -r '.plugins[0].source.source' "$FILE")" = "github" ]
   [ "$(jq -r '.plugins[0].source.ref' "$FILE")" = "v9.9.9" ]
+  [ "$(jq -r '.plugins[0].version' "$FILE")" = "9.9.9" ]
 }

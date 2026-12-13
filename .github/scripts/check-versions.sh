@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Checks that plugin.json, the marketplace entry and (optionally) the release tag agree,
-# and that the marketplace entry installs a released tag (a github source with a vX.Y.Z ref).
+# Checks that the marketplace entry keeps its version and its ref together (version X.Y.Z with the
+# ref vX.Y.Z, so users never get old code under a new version number), that it installs a released
+# tag (a github source with a vX.Y.Z ref), that plugin.json is not older than the entry, and that
+# the release tag (optional) equals "v" + the plugin.json version. plugin.json may be ahead of the
+# entry: the release workflow moves version and ref of the entry together after the release.
 # Usage: check-versions.sh [TAG]
 # Run it at the repository root. Exit 0 when all versions agree, 1 otherwise.
 set -u
@@ -23,19 +26,30 @@ check_semver() {
   [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$PLUGIN_FILE version '$1' is not MAJOR.MINOR.PATCH"
 }
 
+marketplace_field() {
+  json_field "$MARKETPLACE_FILE" ".plugins[] | select(.name == \"$PLUGIN_NAME\") | $1"
+}
+
+is_older() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
+}
+
 check_marketplace() {
   local version="$1" listed
-  listed="$(json_field "$MARKETPLACE_FILE" ".plugins[] | select(.name == \"$PLUGIN_NAME\") | .version")"
+  listed="$(marketplace_field .version)"
   [ -n "$listed" ] || { fail "$MARKETPLACE_FILE has no plugin named $PLUGIN_NAME"; return; }
-  [ "$listed" = "$version" ] || fail "marketplace version '$listed' differs from $PLUGIN_FILE version '$version'"
+  is_older "$version" "$listed" && fail "marketplace version '$listed' is newer than $PLUGIN_FILE version '$version'"
+  return 0
 }
 
 check_source() {
-  local source ref
-  source="$(json_field "$MARKETPLACE_FILE" ".plugins[] | select(.name == \"$PLUGIN_NAME\") | .source | if type == \"object\" then .source else \"local\" end")"
+  local source ref listed
+  source="$(marketplace_field '.source | if type == "object" then .source else "local" end')"
   [ "$source" = "github" ] || { fail "marketplace source must be a github source that names a release ref, not '$source'"; return; }
-  ref="$(json_field "$MARKETPLACE_FILE" ".plugins[] | select(.name == \"$PLUGIN_NAME\") | .source.ref // empty")"
-  [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "marketplace source ref '$ref' is not a release tag vMAJOR.MINOR.PATCH"
+  ref="$(marketplace_field '.source.ref // empty')"
+  [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { fail "marketplace source ref '$ref' is not a release tag vMAJOR.MINOR.PATCH"; return; }
+  listed="$(marketplace_field .version)"
+  [ "$listed" = "${ref#v}" ] || fail "marketplace version '$listed' differs from its source ref '$ref'"
 }
 
 check_tag() {

@@ -26,10 +26,26 @@ run_check() {
   [ "$status" -eq 0 ]
 }
 
-@test "plugin and marketplace differ" {
+@test "marketplace version differs from its ref" {
   run_check plugin-ok.json marketplace-mismatch.json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"marketplace version '1.2.4' differs"* ]]
+  [[ "$output" == *"marketplace version '1.2.4' differs from its source ref 'v1.2.2'"* ]]
+}
+
+@test "plugin.json ahead of the marketplace entry is allowed" {
+  run_check plugin-ok.json marketplace-behind.json
+  [ "$status" -eq 0 ]
+}
+
+@test "plugin.json ahead of the marketplace entry is allowed with the new tag" {
+  run_check plugin-ok.json marketplace-behind.json v1.2.3
+  [ "$status" -eq 0 ]
+}
+
+@test "marketplace entry newer than plugin.json" {
+  run_check plugin-ok.json marketplace-ahead.json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"marketplace version '1.2.4' is newer than plugin.json version '1.2.3'"* ]]
 }
 
 @test "version is not SemVer" {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Points the marketplace entry of the plugin at a release tag (the "ref" of its github source).
+# Points the marketplace entry of the plugin at a release tag: the "ref" of its github source and
+# the version of the entry change together, so the listed version always names the installed code.
 # Usage: set-marketplace-ref.sh TAG [MARKETPLACE_FILE]
 # The release workflow runs it on a copy of main and opens a pull request with the result.
 set -eu
@@ -15,7 +16,7 @@ write_ref() {
   local tag="$1" file="$2" updated
   updated="$(mktemp)"
   jq --arg name "$PLUGIN_NAME" --arg tag "$tag" \
-    '(.plugins[] | select(.name == $name) | .source.ref) = $tag' "$file" > "$updated" || die "cannot update $file"
+    '(.plugins[] | select(.name == $name)) |= (.source.ref = $tag | .version = ($tag | ltrimstr("v")))' "$file" > "$updated" || die "cannot update $file"
   mv "$updated" "$file"
 }
 

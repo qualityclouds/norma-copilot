@@ -86,3 +86,8 @@ setup() {
   echo "$job" | grep -q 'persist-credentials: false'
   ! grep -q 'RELEASE_PR_TOKEN' "$RELEASE"
 }
+
+@test "post-release-install does not install from the public marketplace on main" {
+  ! grep -q 'Install from the public marketplace' "$RELEASE"
+  ! grep -q 'ref=main' "$RELEASE"
+}
