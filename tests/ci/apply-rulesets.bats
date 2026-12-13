@@ -11,7 +11,7 @@ setup() {
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
 case "$*" in
-  *"--method"*) ;;
+  *"--method"*) cat > "$(dirname "$CALLS")/body.json" ;;
   *) printf '%s' "$LIST_RESULT" ;;
 esac
 FAKE
@@ -59,10 +59,22 @@ teardown() {
   [ "$(jq -c '.bypass_actors' "$RULESET")" = '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"pull_request"}]' ]
 }
 
-@test "the tag ruleset limits release tags to admins and GitHub Actions" {
+@test "the tag ruleset limits release tags to admins and the release app" {
   TAGS="$ROOT/.github/rulesets/tags.json"
   [ "$(jq -r .target "$TAGS")" = "tag" ]
   [ "$(jq -r '.conditions.ref_name.include[0]' "$TAGS")" = "refs/tags/v*" ]
   [ "$(jq -r '[.rules[].type] | sort | join(",")' "$TAGS")" = "creation,deletion,update" ]
-  [ "$(jq -r '[.bypass_actors[] | "\(.actor_type):\(.actor_id)"] | sort | join(",")' "$TAGS")" = "Integration:15368,RepositoryRole:5" ]
+  [ "$(jq -r '[.bypass_actors[] | "\(.actor_type):\(.actor_id)"] | sort | join(",")' "$TAGS")" = "RepositoryRole:5" ]
+}
+
+@test "RELEASE_APP_ID adds the release app as a bypass actor" {
+  RELEASE_APP_ID=4242 run bash "$ROOT/.github/scripts/apply-rulesets.sh" acme/repo "$ROOT/.github/rulesets/tags.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.bypass_actors[] | "\(.actor_type):\(.actor_id)"] | sort | join(",")' "$WORK/body.json")" = "Integration:4242,RepositoryRole:5" ]
+}
+
+@test "without RELEASE_APP_ID the ruleset is sent as it is in the file" {
+  run bash "$ROOT/.github/scripts/apply-rulesets.sh" acme/repo "$ROOT/.github/rulesets/tags.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -S . "$WORK/body.json")" = "$(jq -S . "$ROOT/.github/rulesets/tags.json")" ]
 }

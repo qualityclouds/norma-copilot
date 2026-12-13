@@ -14,6 +14,11 @@ name: release
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID = the Azure identity of the signer
 # The identity needs an OIDC federated credential for the GitHub environment "code-signing"
 # (subject repo:qualityclouds/norma-copilot:environment:code-signing). No client secret is stored.
+# The job tag-signed moves the tag with a token of a GitHub App used only for releases: the
+# repository variable RELEASE_APP_ID and the secret RELEASE_APP_PRIVATE_KEY of the environment
+# "code-signing". The GITHUB_TOKEN cannot change release tags (the release-tags ruleset). An
+# administrator applies the ruleset with RELEASE_APP_ID set: RELEASE_APP_ID=<app id> bash
+# .github/scripts/apply-rulesets.sh qualityclouds/norma-copilot .github/rulesets/tags.json
 # The environment allows only release tags: bash .github/scripts/apply-environment.sh
 # qualityclouds/norma-copilot .github/environments/code-signing.json
 # The key stays in the Key Vault HSM. If DevOps buys a CA cloud signing service instead,
@@ -162,17 +167,25 @@ jobs:
     name: tag-signed
     needs: [sign]
     runs-on: windows-latest
+    environment: code-signing
     permissions:
-      contents: write
+      contents: read
     defaults:
       run:
         shell: bash
     env:
       TAG: ${{ github.ref_name }}
     steps:
+      - name: Create a token of the release GitHub App
+        id: app-token
+        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed-ps1
@@ -189,7 +202,12 @@ jobs:
           .github/scripts/Test-AuthenticodeSignatures.ps1 -Path "$env:RUNNER_TEMP\clone"
           if ($LASTEXITCODE -ne 0) { throw 'the signed commit has files without a valid signature' }
       - name: Push the moved tag
-        run: git push --force origin "refs/tags/$TAG"
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG"
 
   verify-signed:
     needs: [pins, tag-signed]

@@ -54,3 +54,12 @@ setup() {
   grep -q "needs.verify-signed.result != 'failure'" "$RELEASE"
   grep -q "needs.tag-signed.result == 'success' && needs.verify-signed.result == 'success'" "$RELEASE"
 }
+
+@test "tag-signed moves the tag with a release GitHub App token, not with GITHUB_TOKEN" {
+  job="$(awk '/^  tag-signed:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  echo "$job" | grep -q 'actions/create-github-app-token@'
+  echo "$job" | grep -q 'secrets.RELEASE_APP_PRIVATE_KEY'
+  echo "$job" | grep -q 'environment: code-signing'
+  echo "$job" | grep -q 'persist-credentials: false'
+  ! echo "$job" | grep -q '^      contents: write'
+}
