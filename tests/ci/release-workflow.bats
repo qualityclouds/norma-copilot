@@ -70,3 +70,10 @@ setup() {
     echo "$block" | grep -q '^    if: \${{ !cancelled() && ' || { echo "job $job has no status function in its if"; return 1; }
   done
 }
+
+@test "a tag moved by the release app ends the run as a no-op" {
+  for job in main-ancestry tag-version; do
+    block="$(awk -v j="  $job:" '$0==j{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+    echo "$block" | grep -qF "if: \${{ github.triggering_actor != format('{0}[bot]', vars.RELEASE_APP_SLUG) }}" || { echo "job $job has no release app guard"; return 1; }
+  done
+}

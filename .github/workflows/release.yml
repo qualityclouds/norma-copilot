@@ -21,6 +21,9 @@ name: release
 # .github/scripts/apply-rulesets.sh qualityclouds/norma-copilot .github/rulesets/tags.json
 # The environment allows only release tags: bash .github/scripts/apply-environment.sh
 # qualityclouds/norma-copilot .github/environments/code-signing.json
+# The repository variable RELEASE_APP_SLUG is the slug of that App. A tag that the App moves starts
+# this workflow again (pushes with an App token start workflows): main-ancestry and tag-version
+# skip that run, so every other job skips too. A push of an administrator starts a normal run.
 # The key stays in the Key Vault HSM. If DevOps buys a CA cloud signing service instead,
 # only the "Sign" step changes.
 #
@@ -66,6 +69,7 @@ concurrency:
 jobs:
   main-ancestry:
     name: main-ancestry
+    if: ${{ github.triggering_actor != format('{0}[bot]', vars.RELEASE_APP_SLUG) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,6 +112,7 @@ jobs:
 
   tag-version:
     name: tag-version
+    if: ${{ github.triggering_actor != format('{0}[bot]', vars.RELEASE_APP_SLUG) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
