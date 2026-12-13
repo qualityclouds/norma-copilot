@@ -1,0 +1,86 @@
+name: plugin-gates
+description: Builds the listing payload of the plugin and runs the awesome-copilot quality gates on it.
+
+# Run it after a checkout of this repository, on the commit to check.
+# It writes $RUNNER_TEMP/pins.json (the awesome-copilot commit and the Copilot CLI version that
+# ran the gates), which the release reads to run the same gates again.
+
+inputs:
+  awesome-copilot-ref:
+    description: awesome-copilot commit, tag or branch to run the gates from
+    default: main
+  copilot-cli-version:
+    description: Copilot CLI version to install
+    default: latest
+  repo:
+    description: owner/name of this repository
+    required: true
+  sha:
+    description: commit that the listing entry names
+    required: true
+  ref:
+    description: release tag that the listing entry names (empty outside a release)
+    default: ""
+  log-artifact:
+    description: name of the artifact that keeps the gate log
+    default: plugin-gates-log
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: github/awesome-copilot
+        ref: ${{ inputs.awesome-copilot-ref }}
+        path: awesome-copilot
+        persist-credentials: false
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+    - name: Install Copilot CLI and the gate dependencies
+      shell: bash
+      working-directory: awesome-copilot
+      env:
+        CLI_VERSION: ${{ inputs.copilot-cli-version }}
+      run: |
+        echo "awesome-copilot sha: $(git rev-parse HEAD)"
+        npm i -g "@github/copilot@$CLI_VERSION"
+        echo "copilot cli version: $(copilot --version | head -1)"
+        npm ci
+        jq -n --arg sha "$(git rev-parse HEAD)" \
+          --arg cli "$(npm ls -g @github/copilot --json | jq -r '.dependencies["@github/copilot"].version')" \
+          '{awesome_copilot_sha: $sha, copilot_cli_version: $cli}' > "$RUNNER_TEMP/pins.json"
+        cat "$RUNNER_TEMP/pins.json"
+    - name: Build the listing payload
+      id: payload
+      shell: bash
+      env:
+        REPO: ${{ inputs.repo }}
+        SHA: ${{ inputs.sha }}
+        REF: ${{ inputs.ref }}
+      run: echo "json=$(node .github/scripts/plugin-listing-payload.mjs)" >> "$GITHUB_OUTPUT"
+    - name: Validate the listing entry (public submission policy)
+      shell: bash
+      env:
+        PAYLOAD: ${{ steps.payload.outputs.json }}
+      run: node .github/scripts/validate-listing-payload.mjs awesome-copilot "$PAYLOAD"
+    - name: Run the awesome-copilot quality gates
+      shell: bash
+      working-directory: awesome-copilot
+      env:
+        PAYLOAD: ${{ steps.payload.outputs.json }}
+      run: |
+        node .github/scripts/external-plugins/external-plugin-quality-gates.mjs \
+          --plugin-json "$PAYLOAD" --log-file "$RUNNER_TEMP/gates.log" > "$RUNNER_TEMP/gates.json"
+        cat "$RUNNER_TEMP/gates.json"
+        jq -r '.summary' "$RUNNER_TEMP/gates.json"
+        test "$(jq -r '.overall_status' "$RUNNER_TEMP/gates.json")" = "pass"
+    - name: Upload the gate log
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.log-artifact }}
+        path: |
+          ${{ runner.temp }}/gates.log
+          ${{ runner.temp }}/gates.json
+        if-no-files-found: ignore

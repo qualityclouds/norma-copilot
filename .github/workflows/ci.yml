@@ -8,6 +8,19 @@ on:
   push:
     branches: [main]
   workflow_call:
+    inputs:
+      awesome-copilot-ref:
+        description: "awesome-copilot commit to run the gates from (empty: main). The release pins the commit that passed on main."
+        type: string
+        default: ""
+      copilot-cli-version:
+        description: "Copilot CLI version to install (empty: latest). The release pins the version that passed on main."
+        type: string
+        default: ""
+      skip-plugin-gates:
+        description: "Admin override of the release (RELEASE_SKIP_PLUGIN_GATES): skip only the plugin-gates job."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,57 +35,25 @@ env:
 jobs:
   plugin-gates:
     name: plugin-gates
+    if: ${{ !inputs.skip-plugin-gates }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/plugin-gates
         with:
-          repository: github/awesome-copilot
-          ref: main
-          path: awesome-copilot
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      - name: Install Copilot CLI and the gate dependencies
-        working-directory: awesome-copilot
-        run: |
-          echo "awesome-copilot sha: $(git rev-parse HEAD)"
-          npm i -g @github/copilot
-          echo "copilot cli version: $(copilot --version | head -1)"
-          npm ci
-      - name: Build the listing payload
-        id: payload
-        env:
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          REF: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-        run: echo "json=$(node .github/scripts/plugin-listing-payload.mjs)" >> "$GITHUB_OUTPUT"
-      - name: Validate the listing entry (public submission policy)
-        env:
-          PAYLOAD: ${{ steps.payload.outputs.json }}
-        run: node .github/scripts/validate-listing-payload.mjs awesome-copilot "$PAYLOAD"
-      - name: Run the awesome-copilot quality gates
-        working-directory: awesome-copilot
-        env:
-          PAYLOAD: ${{ steps.payload.outputs.json }}
-        run: |
-          node .github/scripts/external-plugins/external-plugin-quality-gates.mjs \
-            --plugin-json "$PAYLOAD" --log-file "$RUNNER_TEMP/gates.log" > "$RUNNER_TEMP/gates.json"
-          cat "$RUNNER_TEMP/gates.json"
-          jq -r '.summary' "$RUNNER_TEMP/gates.json"
-          test "$(jq -r '.overall_status' "$RUNNER_TEMP/gates.json")" = "pass"
-      - name: Upload the gate log
-        if: always()
+          awesome-copilot-ref: ${{ inputs.awesome-copilot-ref || 'main' }}
+          copilot-cli-version: ${{ inputs.copilot-cli-version || 'latest' }}
+          repo: ${{ github.repository }}
+          sha: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      - name: Keep the pins of this passing run for the release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: plugin-gates-log
-          path: |
-            ${{ runner.temp }}/gates.log
-            ${{ runner.temp }}/gates.json
-          if-no-files-found: ignore
+          name: ci-pins
+          path: ${{ runner.temp }}/pins.json
+          if-no-files-found: error
 
   marketplace-install:
     name: marketplace-install (${{ matrix.os }})
@@ -93,8 +74,10 @@ jobs:
           node-version: 22
       - name: Install Copilot CLI
         run: |
-          npm i -g @github/copilot
+          npm i -g "@github/copilot@$CLI_VERSION"
           echo "copilot cli version: $(copilot --version | head -1)"
+        env:
+          CLI_VERSION: ${{ inputs.copilot-cli-version || 'latest' }}
       - name: Point the marketplace entry at this checkout
         run: |
           jq '.plugins[0].source = "./"' .github/plugin/marketplace.json > "$RUNNER_TEMP/marketplace.json"
@@ -183,11 +166,11 @@ jobs:
     needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Fail unless every job succeeded
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "job results: $RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = "success" ] || { echo "a job ended with: $result"; exit 1; }
-          done
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          SKIP_PLUGIN_GATES: ${{ inputs.skip-plugin-gates }}
+        run: bash .github/scripts/ci-ok.sh

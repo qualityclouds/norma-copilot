@@ -1,0 +1,37 @@
+#!/usr/bin/env bats
+# Wiring of release.yml and ci.yml (text checks: the workflows only run on GitHub).
+
+setup() {
+  ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  RELEASE="$ROOT/.github/workflows/release.yml"
+  CI="$ROOT/.github/workflows/ci.yml"
+}
+
+@test "ci.yml accepts the pins and the override as workflow_call inputs" {
+  grep -q '^      awesome-copilot-ref:' "$CI"
+  grep -q '^      copilot-cli-version:' "$CI"
+  grep -q '^      skip-plugin-gates:' "$CI"
+}
+
+@test "release.yml passes the pins of the passing main run to ci.yml" {
+  grep -q 'awesome-copilot-ref: \${{ needs.pins.outputs.awesome_copilot_sha }}' "$RELEASE"
+  grep -q 'copilot-cli-version: \${{ needs.pins.outputs.copilot_cli_version }}' "$RELEASE"
+  grep -q 'bash .github/scripts/read-ci-pins.sh "\$GITHUB_SHA"' "$RELEASE"
+}
+
+@test "release.yml has the admin override that skips only plugin-gates" {
+  grep -q "skip-plugin-gates: \${{ vars.RELEASE_SKIP_PLUGIN_GATES == 'true' }}" "$RELEASE"
+  grep -q "if: vars.RELEASE_SKIP_PLUGIN_GATES != 'true'" "$RELEASE"
+  grep -q 'RELEASE_SKIP_PLUGIN_GATES' "$ROOT/.github/scripts/read-ci-pins.sh"
+}
+
+@test "ci.yml gives the gates only to plugin-gates and decides ci-ok with ci-ok.sh" {
+  grep -q 'if: \${{ !inputs.skip-plugin-gates }}' "$CI"
+  grep -q 'SKIP_PLUGIN_GATES: \${{ inputs.skip-plugin-gates }}' "$CI"
+  grep -q 'run: bash .github/scripts/ci-ok.sh' "$CI"
+}
+
+@test "ci.yml does not install an unpinned Copilot CLI" {
+  ! grep -q 'npm i -g @github/copilot$' "$CI"
+  ! grep -q 'npm i -g @github/copilot$' "$ROOT/.github/actions/plugin-gates/action.yml"
+}

@@ -31,6 +31,12 @@ name: release
 # stores a token that may open pull requests as the secret RELEASE_PR_TOKEN (optional, it replaces
 # the default token in that job only).
 #
+# The plugin gates of the release run with the awesome-copilot commit and the Copilot CLI version
+# that passed on the merged main commit (job pins reads them from the ci run on main), so a change
+# upstream after the merge cannot block a release. If no passing ci run exists, an administrator
+# sets the repository variable RELEASE_SKIP_PLUGIN_GATES = true: the release then skips only the
+# plugin-gates job, and every other check still runs. Remove the variable after the release.
+#
 # Recovery when a run fails after the tag moved: the tag must point to the commit that was
 # pushed, so put it back and push it again:
 #   git tag -f vX.Y.Z <pushed commit> && git push --force origin refs/tags/vX.Y.Z
@@ -60,9 +66,36 @@ jobs:
       - name: The tagged commit must be on main
         run: bash .github/scripts/check-on-main.sh "$GITHUB_SHA"
 
-  checks:
+  pins:
+    name: pins
     needs: [main-ancestry]
+    if: vars.RELEASE_SKIP_PLUGIN_GATES != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      awesome_copilot_sha: ${{ steps.pins.outputs.awesome_copilot_sha }}
+      copilot_cli_version: ${{ steps.pins.outputs.copilot_cli_version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pins of the passing ci run on main
+        id: pins
+        run: bash .github/scripts/read-ci-pins.sh "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: [main-ancestry, pins]
+    if: ${{ !cancelled() && needs.main-ancestry.result == 'success' && (needs.pins.result == 'success' || needs.pins.result == 'skipped') }}
     uses: ./.github/workflows/ci.yml
+    with:
+      awesome-copilot-ref: ${{ needs.pins.outputs.awesome_copilot_sha }}
+      copilot-cli-version: ${{ needs.pins.outputs.copilot_cli_version }}
+      skip-plugin-gates: ${{ vars.RELEASE_SKIP_PLUGIN_GATES == 'true' }}
 
   tag-version:
     name: tag-version
