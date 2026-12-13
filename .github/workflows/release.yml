@@ -41,7 +41,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  main-ancestry:
+    name: main-ancestry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit must be on main
+        run: bash .github/scripts/check-on-main.sh "$GITHUB_SHA"
+
   checks:
+    needs: [main-ancestry]
     uses: ./.github/workflows/ci.yml
 
   tag-version:
@@ -56,7 +68,7 @@ jobs:
   sign:
     name: sign
     if: vars.CODE_SIGNING_ENABLED == 'true'
-    needs: [checks, tag-version]
+    needs: [main-ancestry, checks, tag-version]
     runs-on: windows-latest
     environment: code-signing
     permissions:
@@ -136,8 +148,8 @@ jobs:
 
   publish:
     name: publish
-    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.tag-version.result == 'success' && needs.sign.result != 'failure' && needs.tag-signed.result != 'failure' && (vars.CODE_SIGNING_ENABLED != 'true' || needs.tag-signed.result == 'success') }}
-    needs: [checks, tag-version, sign, tag-signed]
+    if: ${{ !cancelled() && needs.main-ancestry.result == 'success' && needs.checks.result == 'success' && needs.tag-version.result == 'success' && needs.sign.result != 'failure' && needs.tag-signed.result != 'failure' && (vars.CODE_SIGNING_ENABLED != 'true' || needs.tag-signed.result == 'success') }}
+    needs: [main-ancestry, checks, tag-version, sign, tag-signed]
     runs-on: ubuntu-latest
     permissions:
       contents: write
