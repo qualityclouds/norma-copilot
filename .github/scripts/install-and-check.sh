@@ -3,7 +3,8 @@
 # Usage: install-and-check.sh MARKETPLACE EXPECTED_VERSION [signed]
 # With "signed" (the release runs with CODE_SIGNING_ENABLED = true), every installed .ps1 and .psm1
 # file must carry a signature block, and on Windows its Authenticode signature must be valid and
-# timestamped (Test-AuthenticodeSignatures.ps1). AUTHENTICODE_CHECKER replaces that Windows check
+# timestamped, and signed by the certificate of CODE_SIGNING_THUMBPRINT (Test-AuthenticodeSignatures.ps1;
+# the variable is required when that Windows check runs). AUTHENTICODE_CHECKER replaces that Windows check
 # (an empty value switches it off): the command takes the plugin folder as its last argument.
 # MARKETPLACE is what "copilot plugin marketplace add" takes: owner/repo or a local folder.
 # The CLI runs with its own home, config and cache folders, so the machine state does not matter.
@@ -32,7 +33,7 @@ find_installed_plugin() {
 
 default_authenticode_checker() {
   case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*) echo "powershell -NoProfile -File $(dirname "$0")/Test-AuthenticodeSignatures.ps1 -Path" ;;
+    MINGW* | MSYS* | CYGWIN*) echo "powershell -NoProfile -File $(dirname "$0")/Test-AuthenticodeSignatures.ps1 -ExpectedThumbprint ${CODE_SIGNING_THUMBPRINT:-} -Path" ;;
   esac
 }
 
@@ -45,9 +46,12 @@ check_signatures() {
   unsigned="$(find "$plugin_dir" \( -name '*.ps1' -o -name '*.psm1' \) -type f -exec grep -L '^# SIG # Begin signature block' {} + || true)"
   [ -z "$unsigned" ] || die "installed files without a signature block: $unsigned"
   checker="${AUTHENTICODE_CHECKER-$(default_authenticode_checker)}"
+  if [ -z "${AUTHENTICODE_CHECKER+x}" ] && [ -n "$checker" ]; then
+    [ -n "${CODE_SIGNING_THUMBPRINT:-}" ] || die "CODE_SIGNING_THUMBPRINT is not set: cannot tell who signed the installed files"
+  fi
   [ -z "$checker" ] && return 0
   # shellcheck disable=SC2086 # the checker is a command line made of words
-  $checker "$(native_path "$plugin_dir")" || die "an installed file has no valid Authenticode signature with a timestamp"
+  $checker "$(native_path "$plugin_dir")" || die "an installed file has no valid Authenticode signature of the Quality Clouds certificate with a timestamp"
   echo "signatures of the installed files are valid"
 }
 

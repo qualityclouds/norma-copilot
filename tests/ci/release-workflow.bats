@@ -82,6 +82,11 @@ setup() {
   done
 }
 
+@test "the signature checks of the release get the expected thumbprint from CODE_SIGNING_THUMBPRINT" {
+  [ "$(grep -c 'Test-AuthenticodeSignatures.ps1 .* -ExpectedThumbprint \$env:CODE_SIGNING_THUMBPRINT' "$RELEASE")" -eq 2 ]
+  [ "$(grep -c 'CODE_SIGNING_THUMBPRINT: \${{ vars.CODE_SIGNING_THUMBPRINT }}' "$RELEASE")" -eq 3 ]
+}
+
 @test "bump-marketplace-ref opens the pull request with a pull request app token, not the tag app, in a tag-only environment" {
   job="$(awk '/^  bump-marketplace-ref:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
   echo "$job" | grep -q 'actions/create-github-app-token@'

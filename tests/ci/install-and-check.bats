@@ -107,6 +107,16 @@ STUB
   [[ "$output" == *"cannot find the installed plugin files"* ]]
 }
 
+@test "signed: the Windows check needs CODE_SIGNING_THUMBPRINT and passes it to the checker" {
+  stage_installed_plugin '# SIG # Begin signature block'
+  printf '#!/usr/bin/env bash\necho MINGW64_NT\n' > "$STUBS/uname"
+  chmod +x "$STUBS/uname"
+  run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3 signed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CODE_SIGNING_THUMBPRINT is not set"* ]]
+  grep -q 'ExpectedThumbprint \${CODE_SIGNING_THUMBPRINT:-} -Path' "$SCRIPT"
+}
+
 @test "unsigned runs do not look at signatures" {
   AUTHENTICODE_CHECKER=false run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
   [ "$status" -eq 0 ]

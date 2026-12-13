@@ -6,12 +6,14 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:Checker = Join-Path $PSScriptRoot '..\..\.github\scripts\Test-AuthenticodeSignatures.ps1'
+    $script:Thumbprint = 'A' * 40
     $script:Dir = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
     New-Item -ItemType Directory -Path $script:Dir | Out-Null
 
     function script:Invoke-Checker {
-        param([string]$Directory)
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Checker -Path $Directory 2>&1
+        param([string]$Directory, [string]$Thumbprint = $script:Thumbprint)
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Checker -Path $Directory `
+            -ExpectedThumbprint $Thumbprint 2>&1
         return [pscustomobject]@{ Output = ($output -join "`n"); ExitCode = $LASTEXITCODE }
     }
 
@@ -98,7 +100,7 @@ Describe 'Test-AuthenticodeSignatures' {
         try {
             Set-AuthenticodeSignature -FilePath $file -Certificate $cert `
                 -TimestampServer 'http://timestamp.digicert.com' -HashAlgorithm SHA256 | Out-Null
-            $result = Invoke-Checker -Directory $script:Dir
+            $result = Invoke-Checker -Directory $script:Dir -Thumbprint $cert.Thumbprint
             $result.ExitCode | Should -Be 0
         }
         finally {
@@ -112,12 +114,33 @@ Describe 'Test-AuthenticodeSignatures' {
         Add-CertificateTrust -Certificate $cert
         try {
             Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256 | Out-Null
-            $result = Invoke-Checker -Directory $script:Dir
+            $result = Invoke-Checker -Directory $script:Dir -Thumbprint $cert.Thumbprint
             $result.ExitCode | Should -Be 1
             $result.Output | Should -Match 'notimestamp.ps1: signature has no timestamp'
         }
         finally {
             Remove-CertificateTrust -Certificate $cert
         }
+    }
+
+    It 'rejects a trusted signature of another certificate than the expected one' -Tag 'RequiresAdmin' -Skip:(-not $script:IsAdmin) {
+        $file = New-TestScript -Name 'othersigner.ps1'
+        $cert = New-CodeSigningCertificate
+        Add-CertificateTrust -Certificate $cert
+        try {
+            Set-AuthenticodeSignature -FilePath $file -Certificate $cert `
+                -TimestampServer 'http://timestamp.digicert.com' -HashAlgorithm SHA256 | Out-Null
+            $result = Invoke-Checker -Directory $script:Dir
+            $result.ExitCode | Should -Be 1
+            $result.Output | Should -Match "othersigner.ps1: signer thumbprint is $($cert.Thumbprint), not the expected certificate"
+        }
+        finally {
+            Remove-CertificateTrust -Certificate $cert
+        }
+    }
+
+    It 'requires the expected thumbprint' {
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Checker -Path $script:Dir 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
     }
 }

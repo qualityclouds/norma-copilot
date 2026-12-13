@@ -66,7 +66,8 @@ BeforeAll {
 
     function script:Invoke-Checker {
         param([string]$Directory)
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Checker -Path $Directory 2>&1
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Checker -Path $Directory `
+            -ExpectedThumbprint $script:Cert.Thumbprint 2>&1
         return [pscustomobject]@{ Output = ($output -join "`n"); ExitCode = $LASTEXITCODE }
     }
 
