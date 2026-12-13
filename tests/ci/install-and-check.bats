@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # install-and-check.sh with a stub copilot command on the PATH.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   SCRIPT="$ROOT/.github/scripts/install-and-check.sh"
@@ -33,7 +35,7 @@ teardown() {
 @test "runs the CLI with its own home folder" {
   run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
   [ "$status" -eq 0 ]
-  ! grep -q "HOME=$HOME " "$CALLS"
+  run ! grep -q "HOME=$HOME " "$CALLS"
 }
 
 @test "fails when the installed version differs" {

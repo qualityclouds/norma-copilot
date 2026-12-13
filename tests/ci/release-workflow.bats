@@ -1,5 +1,8 @@
 #!/usr/bin/env bats
 # Wiring of release.yml and ci.yml (text checks: the workflows only run on GitHub).
+# shellcheck disable=SC2016  # the patterns match the literal ${{ }} and $VAR text of the workflows
+
+bats_require_minimum_version 1.5.0
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -32,8 +35,8 @@ setup() {
 }
 
 @test "ci.yml does not install an unpinned Copilot CLI" {
-  ! grep -q 'npm i -g @github/copilot$' "$CI"
-  ! grep -q 'npm i -g @github/copilot$' "$ROOT/.github/actions/plugin-gates/action.yml"
+  run ! grep -q 'npm i -g @github/copilot$' "$CI"
+  run ! grep -q 'npm i -g @github/copilot$' "$ROOT/.github/actions/plugin-gates/action.yml"
 }
 
 @test "ci.yml can test a given ref and keeps its artifact names apart" {
@@ -61,7 +64,7 @@ setup() {
   echo "$job" | grep -q 'secrets.RELEASE_APP_PRIVATE_KEY'
   echo "$job" | grep -q 'environment: code-signing'
   echo "$job" | grep -q 'persist-credentials: false'
-  ! echo "$job" | grep -q '^      contents: write'
+  run ! grep -q '^      contents: write' <<<"$job"
 }
 
 @test "every job after the skippable jobs has a status function in its if" {
@@ -84,10 +87,10 @@ setup() {
   echo "$job" | grep -q 'permission-pull-requests: write'
   echo "$job" | grep -q 'environment: release-pr'
   echo "$job" | grep -q 'persist-credentials: false'
-  ! grep -q 'RELEASE_PR_TOKEN' "$RELEASE"
+  run ! grep -q 'RELEASE_PR_TOKEN' "$RELEASE"
 }
 
 @test "post-release-install does not install from the public marketplace on main" {
-  ! grep -q 'Install from the public marketplace' "$RELEASE"
-  ! grep -q 'ref=main' "$RELEASE"
+  run ! grep -q 'Install from the public marketplace' "$RELEASE"
+  run ! grep -q 'ref=main' "$RELEASE"
 }
