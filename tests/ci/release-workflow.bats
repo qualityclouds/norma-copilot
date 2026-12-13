@@ -37,6 +37,7 @@ setup() {
 @test "ci.yml does not install an unpinned Copilot CLI" {
   run ! grep -q 'npm i -g @github/copilot$' "$CI"
   run ! grep -q 'npm i -g @github/copilot$' "$ROOT/.github/actions/plugin-gates/action.yml"
+  run ! grep -q 'npm i -g @github/copilot$' "$RELEASE"
 }
 
 @test "ci.yml can test a given ref and keeps its artifact names apart" {

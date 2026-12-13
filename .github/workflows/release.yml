@@ -291,7 +291,7 @@ jobs:
 
   post-release-install:
     name: post-release-install (${{ matrix.os }})
-    needs: [publish]
+    needs: [pins, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -304,6 +304,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
+      CLI_VERSION: ${{ needs.pins.outputs.copilot_cli_version || 'latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -314,7 +315,7 @@ jobs:
           node-version: 22
       - name: Install Copilot CLI
         run: |
-          npm i -g @github/copilot
+          npm i -g "@github/copilot@$CLI_VERSION"
           echo "copilot cli version: $(copilot --version | head -1)"
       - name: Install from the released tag
         run: |
