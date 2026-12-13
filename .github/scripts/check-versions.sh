@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks that plugin.json, the marketplace entry and (optionally) the release tag agree.
+# Checks that plugin.json, the marketplace entry and (optionally) the release tag agree,
+# and that the marketplace entry installs a released tag (a github source with a vX.Y.Z ref).
 # Usage: check-versions.sh [TAG]
 # Run it at the repository root. Exit 0 when all versions agree, 1 otherwise.
 set -u
@@ -29,6 +30,14 @@ check_marketplace() {
   [ "$listed" = "$version" ] || fail "marketplace version '$listed' differs from $PLUGIN_FILE version '$version'"
 }
 
+check_source() {
+  local source ref
+  source="$(json_field "$MARKETPLACE_FILE" ".plugins[] | select(.name == \"$PLUGIN_NAME\") | .source | if type == \"object\" then .source else \"local\" end")"
+  [ "$source" = "github" ] || { fail "marketplace source must be a github source that names a release ref, not '$source'"; return; }
+  ref="$(json_field "$MARKETPLACE_FILE" ".plugins[] | select(.name == \"$PLUGIN_NAME\") | .source.ref // empty")"
+  [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "marketplace source ref '$ref' is not a release tag vMAJOR.MINOR.PATCH"
+}
+
 check_tag() {
   local version="$1" tag="$2"
   [ -z "$tag" ] && return
@@ -42,6 +51,7 @@ main() {
   version="$(json_field "$PLUGIN_FILE" .version)"
   check_semver "$version"
   check_marketplace "$version"
+  check_source
   check_tag "$version" "$tag"
   return "$FAILED"
 }

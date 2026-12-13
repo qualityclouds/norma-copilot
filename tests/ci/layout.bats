@@ -50,10 +50,12 @@ jq_root() {
   [ "$(jq -c . "$ROOT/com.github.copilot/hooks/hooks.json")" = '{"version":1,"hooks":{}}' ]
 }
 
-@test "marketplace names the catalog and lists the plugin from the root" {
+@test "marketplace names the catalog and installs the plugin from a release tag" {
   [ "$(jq_root .github/plugin/marketplace.json .name)" = "norma-copilot" ]
   [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].name')" = "norma" ]
-  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].source')" = "./" ]
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].source.source')" = "github" ]
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].source.repo')" = "qualityclouds/norma-copilot" ]
+  jq_root .github/plugin/marketplace.json '.plugins[0].source.ref' | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
   [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].description')" = "$(jq_root plugin.json .description)" ]
   [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].repository')" = "$(jq_root plugin.json .repository)" ]
 }

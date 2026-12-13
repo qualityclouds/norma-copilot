@@ -11,7 +11,7 @@
       "license": "Apache-2.0",
       "keywords": ["norma", "code-quality", "security", "hooks"],
       "repository": "https://github.com/qualityclouds/norma-copilot",
-      "source": "./"
+      "source": { "source": "github", "repo": "qualityclouds/norma-copilot", "ref": "v0.1.0" }
     }
   ]
 }

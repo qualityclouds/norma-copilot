@@ -95,18 +95,12 @@ jobs:
         run: |
           npm i -g @github/copilot
           echo "copilot cli version: $(copilot --version | head -1)"
-      - name: Install the plugin from the local marketplace
+      - name: Point the marketplace entry at this checkout
         run: |
-          ISO="$RUNNER_TEMP/isolated"
-          mkdir -p "$ISO/home" "$ISO/copilot" "$ISO/config" "$ISO/cache" "$ISO/data" "$ISO/state"
-          export HOME="$ISO/home" USERPROFILE="$ISO/home" COPILOT_HOME="$ISO/copilot"
-          export XDG_CONFIG_HOME="$ISO/config" XDG_CACHE_HOME="$ISO/cache"
-          export XDG_DATA_HOME="$ISO/data" XDG_STATE_HOME="$ISO/state"
-          VERSION="$(jq -r .version plugin.json)"
-          copilot plugin marketplace add "$GITHUB_WORKSPACE"
-          copilot plugin install norma@norma-copilot
-          copilot plugin list | tee "$ISO/list.txt"
-          grep -F "norma@norma-copilot (v$VERSION)" "$ISO/list.txt"
+          jq '.plugins[0].source = "./"' .github/plugin/marketplace.json > "$RUNNER_TEMP/marketplace.json"
+          mv "$RUNNER_TEMP/marketplace.json" .github/plugin/marketplace.json
+      - name: Install the plugin from the local marketplace
+        run: bash .github/scripts/install-and-check.sh "$GITHUB_WORKSPACE" "$(jq -r .version plugin.json)"
 
   versions:
     name: versions

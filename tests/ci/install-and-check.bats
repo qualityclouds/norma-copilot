@@ -1,0 +1,61 @@
+#!/usr/bin/env bats
+# install-and-check.sh with a stub copilot command on the PATH.
+
+setup() {
+  ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  SCRIPT="$ROOT/.github/scripts/install-and-check.sh"
+  STUBS="$(mktemp -d)"
+  CALLS="$STUBS/calls.txt"
+  export CALLS STUB_VERSION=1.2.3
+  cat > "$STUBS/copilot" << 'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+echo "HOME=$HOME COPILOT_HOME=$COPILOT_HOME" >> "$CALLS"
+[ "$STUB_FAIL" = "$2 $3" ] && exit 1
+[ "$1 $2" = "plugin list" ] && echo "norma@norma-copilot (v$STUB_VERSION)"
+exit 0
+STUB
+  chmod +x "$STUBS/copilot"
+  export PATH="$STUBS:$PATH"
+}
+
+teardown() {
+  rm -rf "$STUBS"
+}
+
+@test "adds the marketplace, installs the plugin and accepts the expected version" {
+  run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
+  [ "$status" -eq 0 ]
+  grep -qx 'plugin marketplace add qualityclouds/norma-copilot' "$CALLS"
+  grep -qx 'plugin install norma@norma-copilot' "$CALLS"
+}
+
+@test "runs the CLI with its own home folder" {
+  run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
+  [ "$status" -eq 0 ]
+  ! grep -q "HOME=$HOME " "$CALLS"
+}
+
+@test "fails when the installed version differs" {
+  STUB_VERSION=1.2.2 run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the installed version is not v1.2.3"* ]]
+}
+
+@test "fails when the marketplace cannot be added" {
+  STUB_FAIL="marketplace add" run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot add the marketplace"* ]]
+}
+
+@test "fails when the plugin cannot be installed" {
+  STUB_FAIL="install norma@norma-copilot" run bash "$SCRIPT" qualityclouds/norma-copilot 1.2.3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot install"* ]]
+}
+
+@test "fails without the two arguments" {
+  run bash "$SCRIPT" qualityclouds/norma-copilot
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"usage"* ]]
+}

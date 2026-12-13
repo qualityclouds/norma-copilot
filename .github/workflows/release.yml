@@ -23,6 +23,14 @@ name: release
 # top of the tagged commit, and moves the tag to that commit (marketplace installs clone the tag).
 # main keeps the unsigned sources.
 #
+# Marketplace installs (rule 31a) get the released tag, not main: the marketplace entry is a github
+# source with "ref": "vX.Y.Z". After the release is published, bump-marketplace-ref opens a pull
+# request on main that moves the ref to the new tag, and post-release-install installs the plugin
+# from that tag with the Copilot CLI. Pushes made with the default GITHUB_TOKEN do not start the
+# ci workflow, so the required ci-ok check would never run on that pull request: an administrator
+# stores a token that may open pull requests as the secret RELEASE_PR_TOKEN (optional, it replaces
+# the default token in that job only).
+#
 # Recovery when a run fails after the tag moved: the tag must point to the commit that was
 # pushed, so put it back and push it again:
 #   git tag -f vX.Y.Z <pushed commit> && git push --force origin refs/tags/vX.Y.Z
@@ -160,3 +168,76 @@ jobs:
     steps:
       - name: Create the release
         run: gh release create "$TAG" --verify-tag --title "${TAG#v}" --generate-notes
+
+  bump-marketplace-ref:
+    name: bump-marketplace-ref
+    needs: [publish]
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          persist-credentials: true
+      - name: Point the marketplace entry at the released tag
+        run: bash .github/scripts/set-marketplace-ref.sh "$TAG"
+      - name: Open the pull request on main
+        run: |
+          if git diff --quiet; then
+            echo "the marketplace entry already points to $TAG"
+            exit 0
+          fi
+          BRANCH="release/marketplace-ref-$TAG"
+          git switch -c "$BRANCH"
+          git add .github/plugin/marketplace.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "Point the marketplace entry at $TAG"
+          git push origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" --title "Point the marketplace entry at $TAG" \
+            --body "Marketplace installs get the released tag. This pull request moves the ref of the plugin source to $TAG."
+
+  post-release-install:
+    name: post-release-install (${{ matrix.os }})
+    needs: [publish]
+    if: needs.publish.result == 'success'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        run: |
+          npm i -g @github/copilot
+          echo "copilot cli version: $(copilot --version | head -1)"
+      - name: Install from the released tag
+        run: |
+          MARKETPLACE="$RUNNER_TEMP/released-marketplace"
+          mkdir -p "$MARKETPLACE/.github/plugin"
+          cp .github/plugin/marketplace.json "$MARKETPLACE/.github/plugin/marketplace.json"
+          bash .github/scripts/set-marketplace-ref.sh "$TAG" "$MARKETPLACE/.github/plugin/marketplace.json"
+          bash .github/scripts/install-and-check.sh "$MARKETPLACE" "$(jq -r .version plugin.json)"
+      - name: Install from the public marketplace (what a user runs)
+        run: |
+          REF="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/plugin/marketplace.json?ref=main" --jq .content | base64 -d | jq -r '.plugins[0].source.ref')"
+          bash .github/scripts/install-and-check.sh "$GITHUB_REPOSITORY" "${REF#v}"

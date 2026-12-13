@@ -55,6 +55,24 @@ run_check() {
   [[ "$output" == *"has no plugin named norma"* ]]
 }
 
+@test "marketplace source is a local path" {
+  run_check plugin-ok.json marketplace-source-local.json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"must be a github source"* ]]
+}
+
+@test "marketplace source ref is a branch" {
+  run_check plugin-ok.json marketplace-ref-branch.json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ref 'main' is not a release tag"* ]]
+}
+
+@test "marketplace source has no ref" {
+  run_check plugin-ok.json marketplace-no-ref.json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is not a release tag"* ]]
+}
+
 @test "the real repository files agree" {
   cd "$ROOT"
   run bash .github/scripts/check-versions.sh
