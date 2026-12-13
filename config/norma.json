@@ -1,0 +1,5 @@
+{
+  "api_base": "https://api.qualityclouds.ai",
+  "issuer": "https://account.qualityclouds.com/realms/ai-production",
+  "client_id": "norma-copilot-plugin"
+}
