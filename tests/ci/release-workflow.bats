@@ -35,3 +35,22 @@ setup() {
   ! grep -q 'npm i -g @github/copilot$' "$CI"
   ! grep -q 'npm i -g @github/copilot$' "$ROOT/.github/actions/plugin-gates/action.yml"
 }
+
+@test "ci.yml can test a given ref and keeps its artifact names apart" {
+  grep -q '^      ref:' "$CI"
+  [ "$(grep -c 'ref: \${{ inputs.ref }}' "$CI")" -eq 6 ]
+  grep -q "name: ci-pins\${{ inputs.ref && '-signed' || '' }}" "$CI"
+  grep -q "log-artifact: plugin-gates-log\${{ inputs.ref && '-signed' || '' }}" "$CI"
+}
+
+@test "release.yml runs ci.yml on the moved tag after tag-signed" {
+  grep -q '^  verify-signed:' "$RELEASE"
+  grep -q 'ref: refs/tags/\${{ github.ref_name }}' "$RELEASE"
+  grep -q 'needs: \[pins, tag-signed\]' "$RELEASE"
+}
+
+@test "publish waits for verify-signed and needs it green when signing is on" {
+  grep -q 'needs: \[main-ancestry, checks, tag-version, sign, tag-signed, verify-signed\]' "$RELEASE"
+  grep -q "needs.verify-signed.result != 'failure'" "$RELEASE"
+  grep -q "needs.tag-signed.result == 'success' && needs.verify-signed.result == 'success'" "$RELEASE"
+}

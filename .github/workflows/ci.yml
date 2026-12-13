@@ -17,6 +17,10 @@ on:
         description: "Copilot CLI version to install (empty: latest). The release pins the version that passed on main."
         type: string
         default: ""
+      ref:
+        description: "Git ref to check out and test (empty: the ref of the event). The release sets the moved tag of the signed commit."
+        type: string
+        default: ""
       skip-plugin-gates:
         description: "Admin override of the release (RELEASE_SKIP_PLUGIN_GATES): skip only the plugin-gates job."
         type: boolean
@@ -26,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -40,18 +44,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Name the commit that the listing entry points to
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/plugin-gates
         with:
           awesome-copilot-ref: ${{ inputs.awesome-copilot-ref || 'main' }}
           copilot-cli-version: ${{ inputs.copilot-cli-version || 'latest' }}
           repo: ${{ github.repository }}
-          sha: ${{ github.event.pull_request.head.sha || github.sha }}
+          sha: ${{ inputs.ref && steps.head.outputs.sha || github.event.pull_request.head.sha || github.sha }}
+          log-artifact: plugin-gates-log${{ inputs.ref && '-signed' || '' }}
           ref: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
       - name: Keep the pins of this passing run for the release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-pins
+          name: ci-pins${{ inputs.ref && '-signed' || '' }}
           path: ${{ runner.temp }}/pins.json
           if-no-files-found: error
 
@@ -68,6 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -91,6 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - run: bash .github/scripts/check-versions.sh
 
@@ -103,6 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Install PSScriptAnalyzer and Pester
         run: |
@@ -125,6 +137,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: ShellCheck 0.12.0 (image pinned by digest)
         run: |
@@ -141,6 +154,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Install bats-core 1.14.0
         run: |

@@ -23,6 +23,10 @@ name: release
 # top of the tagged commit, and moves the tag to that commit (marketplace installs clone the tag).
 # main keeps the unsigned sources.
 #
+# With signing on, the commit that the moved tag points to is not the commit that ci tested, so
+# verify-signed runs the whole ci workflow again on the moved tag (plugin gates with REF set to the
+# tag, a Copilot CLI install, PSScriptAnalyzer, Pester) and publish waits for it.
+#
 # Marketplace installs (rule 31a) get the released tag, not main: the marketplace entry is a github
 # source with "ref": "vX.Y.Z". After the release is published, bump-marketplace-ref opens a pull
 # request on main that moves the ref to the new tag, and post-release-install installs the plugin
@@ -187,10 +191,20 @@ jobs:
       - name: Push the moved tag
         run: git push --force origin "refs/tags/$TAG"
 
+  verify-signed:
+    needs: [pins, tag-signed]
+    if: ${{ !cancelled() && vars.CODE_SIGNING_ENABLED == 'true' && needs.tag-signed.result == 'success' && (needs.pins.result == 'success' || needs.pins.result == 'skipped') }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: refs/tags/${{ github.ref_name }}
+      awesome-copilot-ref: ${{ needs.pins.outputs.awesome_copilot_sha }}
+      copilot-cli-version: ${{ needs.pins.outputs.copilot_cli_version }}
+      skip-plugin-gates: ${{ vars.RELEASE_SKIP_PLUGIN_GATES == 'true' }}
+
   publish:
     name: publish
-    if: ${{ !cancelled() && needs.main-ancestry.result == 'success' && needs.checks.result == 'success' && needs.tag-version.result == 'success' && needs.sign.result != 'failure' && needs.tag-signed.result != 'failure' && (vars.CODE_SIGNING_ENABLED != 'true' || needs.tag-signed.result == 'success') }}
-    needs: [main-ancestry, checks, tag-version, sign, tag-signed]
+    if: ${{ !cancelled() && needs.main-ancestry.result == 'success' && needs.checks.result == 'success' && needs.tag-version.result == 'success' && needs.sign.result != 'failure' && needs.tag-signed.result != 'failure' && needs.verify-signed.result != 'failure' && (vars.CODE_SIGNING_ENABLED != 'true' || (needs.tag-signed.result == 'success' && needs.verify-signed.result == 'success')) }}
+    needs: [main-ancestry, checks, tag-version, sign, tag-signed, verify-signed]
     runs-on: ubuntu-latest
     permissions:
       contents: write
