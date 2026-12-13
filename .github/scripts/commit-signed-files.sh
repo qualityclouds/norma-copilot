@@ -28,19 +28,20 @@ $status"
   fi
 }
 
+git_as_bot() {
+  git -c user.name="github-actions[bot]" \
+    -c user.email="41898282+github-actions[bot]@users.noreply.github.com" "$@"
+}
+
 commit_signed_files() {
   local tag="$1"
   git add -u
-  git -c user.name="github-actions[bot]" \
-    -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-    commit --quiet -m "Sign the PowerShell files of $tag"
+  git_as_bot commit --quiet -m "Sign the PowerShell files of $tag"
 }
 
 move_tag() {
   local tag="$1"
-  git -c user.name="github-actions[bot]" \
-    -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-    tag --force --annotate -m "$tag" "$tag"
+  git_as_bot tag --force --annotate -m "$tag" "$tag"
 }
 
 main() {
