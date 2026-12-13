@@ -51,7 +51,7 @@ main() {
   put_environment "$repo" "$file" "$name"
   while IFS= read -r pattern; do
     add_tag_policy "$repo" "$name" "$pattern"
-  done < <(jq -r '.tag_patterns[]' "$file")
+  done < <(jq -r '.tag_patterns[]' "$file" | tr -d '\r')
   echo "applied environment $name"
 }
 
