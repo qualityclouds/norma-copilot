@@ -60,6 +60,13 @@ function Write-NormaGitStdin {
     return $true
 }
 
+# Gives the readers of the output a short time to finish after git has exited.
+function Wait-NormaGitOutput {
+    param($Copy, $Errors)
+    [void]$Copy.Wait(2000)
+    [void]$Errors.Wait(500)
+}
+
 function Wait-NormaGit {
     param($Info, [double]$LimitSec, [string]$StdinText)
     $failed = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) }
@@ -74,8 +81,7 @@ function Wait-NormaGit {
         if (-not (Write-NormaGitStdin $process $StdinText $limitMs)) { Stop-NormaGit $process; return $failed }
         $left = [Math]::Max(1, $limitMs - [int]$clock.ElapsedMilliseconds)
         if (-not $process.WaitForExit($left)) { Stop-NormaGit $process; return $failed }
-        [void]$copy.Wait(2000)
-        [void]$errors.Wait(500)
+        Wait-NormaGitOutput $copy $errors
         return @{ ExitCode = $process.ExitCode; Bytes = $memory.ToArray() }
     } catch {
         return $failed
