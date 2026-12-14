@@ -44,6 +44,8 @@ tok_plain() {
 tok_ampersand() {
   if [ "$next" = '>' ] || [ "$prev" = '>' ] || [ "$prev" = '<' ]; then word+=$c; inword=1; return 0; fi
   tok_flush; tok_sep
+  # A command that is sent to the background is not alone: the word & makes a segment of its own.
+  if [ "$next" != '&' ] && [ "$prev" != '&' ]; then NORMA_TOK+=('&'); tok_sep; fi
 }
 
 tok_dollar() {
@@ -91,17 +93,42 @@ git_global_option() {
 
 # commit_segment WORD...: sets NORMA_SEG_COMMIT (0 or 1), NORMA_SEG_PLAIN (0 or 1) and NORMA_SEG_REPO.
 commit_segment() {
-  local i=0 name words=("$@")
+  local i=0 name words=("$@") plain=1
   NORMA_SEG_COMMIT=0; NORMA_SEG_PLAIN=1; NORMA_SEG_REPO=''
-  while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do i=$((i + 1)); done
+  while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    env_assignment_plain "${words[$i]}" || plain=0
+    i=$((i + 1))
+  done
   [ "$i" -lt "${#words[@]}" ] || return 0
   name=${words[$i]##*/}; name=${name%.exe}
+  if wrapper_command "$name"; then wrapped_commit "${words[@]:$((i + 1))}"; return 0; fi
   [ "$name" = git ] || return 0
   i=$((i + 1))
   while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} == -* ]]; do git_global_option; done
   [ "${words[$i]:-}" = commit ] || return 0
-  NORMA_SEG_COMMIT=1
+  NORMA_SEG_COMMIT=1; [ "$plain" = 1 ] || NORMA_SEG_PLAIN=0
   commit_options_plain "${words[@]:$((i + 1))}" || NORMA_SEG_PLAIN=0
+}
+
+# env_assignment_plain NAME=VALUE: fails for the variables that move git to another index, tree or repository.
+env_assignment_plain() {
+  case ${1%%=*} in GIT_DIR | GIT_WORK_TREE | GIT_INDEX_FILE | GIT_NAMESPACE | GIT_OBJECT_DIRECTORY) return 1 ;; esac
+  return 0
+}
+
+# wrapper_command NAME: succeeds for a command that runs another command line (the commit inside is not checked).
+wrapper_command() {
+  case $1 in
+    command | env | exec | time | nice | nohup | eval | bash | sh | zsh | dash | cmd | pwsh | powershell | Invoke-Expression | iex | Start-Process) return 0 ;;
+  esac
+  return 1
+}
+
+# wrapped_commit WORD...: a wrapper whose words hold a git commit is a commit that is never plain.
+wrapped_commit() {
+  local text="$*" re='(^|[[:space:]/\])git(\.exe)?([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+commit([[:space:]]|$)'
+  [[ $text =~ $re ]] || return 0
+  NORMA_SEG_COMMIT=1; NORMA_SEG_PLAIN=0
 }
 
 # commit_options_plain OPTION...: fails when the commit takes more than the index.
@@ -110,14 +137,32 @@ commit_options_plain() {
   for opt in "$@"; do
     if [ "$skip" = 1 ]; then skip=0; continue; fi
     case $opt in
-      -- | --all | --include | --only | --interactive | --patch) return 1 ;;
-      --message | --file | --author | --date | --reuse-message | --reedit-message | --fixup | --squash | --template | --cleanup | --trailer | --pathspec-from-file) skip=1 ;;
-      --*) ;;
+      --) return 1 ;;
+      --*) long_option_widens "$opt" && return 1; long_option_takes_value "$opt" && skip=1 ;;
       -?*) short_cluster "$opt" || return 1; skip=$NORMA_TAKES_NEXT ;;
       *) return 1 ;;
     esac
   done
   return 0
+}
+
+# long_option_widens --name[=value]: succeeds when git reads it as an option that takes more than the index.
+# git accepts any unique prefix of a long option, so --pathspec-fro, --patc and --onl count as the full option.
+long_option_widens() {
+  local name=${1%%=*} full
+  [ "${#name}" -gt 2 ] || return 1
+  for full in --all --include --only --interactive --patch --pathspec-from-file; do
+    case $full in "$name"*) return 0 ;; esac
+  done
+  return 1
+}
+
+# long_option_takes_value --name: succeeds for the options that read the next word as their value.
+long_option_takes_value() {
+  case $1 in
+    --message | --file | --author | --date | --reuse-message | --reedit-message | --fixup | --squash | --template | --cleanup | --trailer) return 0 ;;
+  esac
+  return 1
 }
 
 # short_cluster -abc: fails for -a -i -o -p; sets NORMA_TAKES_NEXT when the cluster ends with an option that takes a value.
