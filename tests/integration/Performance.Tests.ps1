@@ -23,6 +23,18 @@ BeforeAll {
         Invoke-TestGit $Repo @('reset', '-q')
         Remove-Item -LiteralPath (Join-Path $Repo 'login.py') -Force
     }
+
+    function New-FakeGit {
+        param([string]$Mode)
+        $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-fakegit-' + [guid]::NewGuid().ToString('N'))
+        [void][System.IO.Directory]::CreateDirectory($folder)
+        $real = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+        $lines = @('@echo off')
+        if ($Mode -eq 'All') { $lines += 'ping -n 120 127.0.0.1 > nul' }
+        else { $lines += 'echo %* | findstr /c:"hash-object" > nul && (ping -n 120 127.0.0.1 > nul & exit /b 0)'; $lines += ('"' + $real + '" %*') }
+        [System.IO.File]::WriteAllText((Join-Path $folder 'git.bat'), (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.ASCIIEncoding))
+        return $folder
+    }
 }
 
 Describe 'the time limits of the PowerShell hook' -Tag 'Performance' {
@@ -71,5 +83,35 @@ Describe 'the time limits of the PowerShell hook' -Tag 'Performance' {
         Write-Host ('first run: {0:N2} s' -f $result.Seconds)
         $result.Seconds | Should -BeLessOrEqual 3.0
         @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'hook' -and $_.event -eq 'agent-stop' }).Count | Should -BeGreaterThan 0
+    }
+
+    # A git.bat first on the PATH of the hook. Mode All hangs at every call; mode Stdin hangs at hash-object and never reads its stdin.
+    It 'a git that hangs gives the progress line and {} at the end of the turn before 60 s' {
+        $fake = New-FakeGit 'All'
+        $result = Invoke-NormaScript $Stub 'agentStop' @{ sessionId = 's1'; cwd = $Repo; stopHookActive = $false } $Data @{ PATH = ($fake + ';' + $env:PATH) }
+        Write-Host ('agentStop with a hung git: {0:N1} s' -f $result.Seconds)
+        $result.ExitCode | Should -Be 0
+        $result.Seconds | Should -BeLessThan 55
+        $result.Output[0] | Should -BeLike '{"type":"progress"*'
+        $result.Output[-1] | Should -BeExactly '{}'
+    }
+
+    It 'a git that never reads its stdin does not hold userPromptSubmitted past its limit (10000 paths)' {
+        foreach ($n in 0..9999) {
+            $folder = Join-Path $Repo ('big\d{0:D2}' -f ($n % 100))
+            if (-not (Test-Path -LiteralPath $folder)) { [void][System.IO.Directory]::CreateDirectory($folder) }
+            [System.IO.File]::WriteAllText((Join-Path $folder ('f{0:D5}.py' -f $n)), "value = $n`n")
+        }
+        Invoke-TestGit $Repo @('add', '-A')
+        Invoke-TestGit $Repo @('commit', '-q', '-m', 'big')
+        Invoke-Login $Stub $Repo $Data
+        # Every file is dirty, so the paths that go to hash-object are far above the size of a pipe.
+        Get-ChildItem -LiteralPath (Join-Path $Repo 'big') -Recurse -File | ForEach-Object { [System.IO.File]::AppendAllText($_.FullName, "changed`n") }
+        $fake = New-FakeGit 'Stdin'
+        $result = Invoke-NormaScript $Stub 'userPromptSubmitted' @{ sessionId = 's1'; cwd = $Repo; prompt = 'p' } $Data @{ PATH = ($fake + ';' + $env:PATH) }
+        Write-Host ('userPromptSubmitted with a git that ignores stdin: {0:N1} s' -f $result.Seconds)
+        $result.ExitCode | Should -Be 0
+        $result.Seconds | Should -BeLessThan 55
+        $result.Output[-1] | Should -BeExactly '{}'
     }
 }

@@ -85,3 +85,73 @@ for n in range(10000):
   [ "$ms" -le 3000 ]
   [ "$(stub_log | jq '[.[] | select(.kind == "hook" and .event == "agent-stop")] | length')" -ge 1 ]
 }
+
+# fake_git MODE: puts a git first on the PATH. MODE all: it hangs for 120 s at every call.
+# MODE stdin: it hangs at hash-object and never reads its stdin; the other calls go to the real git.
+fake_git() {
+  local real
+  real=$(command -v git)
+  mkdir -p "$BATS_TEST_TMPDIR/fakebin"
+  printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/fakebin/git"
+  if [ "$1" = all ]; then
+    printf 'exec sleep 120\n' >> "$BATS_TEST_TMPDIR/fakebin/git"
+  else
+    printf 'case "$*" in *hash-object*) exec sleep 120 ;; esac\nexec %s "$@"\n' "$real" >> "$BATS_TEST_TMPDIR/fakebin/git"
+  fi
+  chmod +x "$BATS_TEST_TMPDIR/fakebin/git"
+  export PATH="$BATS_TEST_TMPDIR/fakebin:$PATH"
+}
+
+# elapsed_hook EVENT JSON: runs the hook and sets ELAPSED to the seconds it took; the output is in $output.
+elapsed_hook() {
+  local start end
+  start=$(date +%s)
+  run_hook "$1" "$2"
+  end=$(date +%s)
+  ELAPSED=$((end - start))
+}
+
+assert_hung_git_answer() {
+  [ "$status" -eq 0 ]
+  [ "$ELAPSED" -lt 55 ]
+  [[ $output == *'{"type":"progress"'* ]]
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{}' ]
+}
+
+@test "a git that hangs gives the not available text and {} at the end of the turn before 60 s" {
+  fake_git all
+  elapsed_hook agentStop "$(jq -nc --arg cwd "$REPO" '{sessionId: "s1", cwd: $cwd, stopHookActive: false}')"
+  echo "agentStop with a hung git: $ELAPSED s" >&3
+  assert_hung_git_answer
+}
+
+@test "the same with the watchdog in place of timeout (the macOS path)" {
+  export NORMA_FORCE_WATCHDOG=1
+  fake_git all
+  elapsed_hook agentStop "$(jq -nc --arg cwd "$REPO" '{sessionId: "s1", cwd: $cwd, stopHookActive: false}')"
+  echo "agentStop with a hung git, watchdog: $ELAPSED s" >&3
+  assert_hung_git_answer
+}
+
+@test "a git that never reads its stdin does not hold userPromptSubmitted past its limit (10000 paths)" {
+  export NORMA_FORCE_WATCHDOG=1
+  mkdir -p "$REPO/big"
+  python3 -I -c '
+import os, sys
+for n in range(10000):
+    folder = os.path.join(sys.argv[1], "big", "d%02d" % (n % 100))
+    os.makedirs(folder, exist_ok=True)
+    open(os.path.join(folder, "f%05d.py" % n), "w").write("value = %d\n" % n)
+' "$REPO"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m big
+  login
+  # Every file is dirty, so the paths that go to hash-object are far above the size of a pipe.
+  find "$REPO/big" -name '*.py' -exec sh -c 'for f; do echo changed >> "$f"; done' sh {} +
+  fake_git stdin
+  elapsed_hook userPromptSubmitted "$(jq -nc --arg cwd "$REPO" '{sessionId: "s1", cwd: $cwd, prompt: "p"}')"
+  echo "userPromptSubmitted with a git that ignores stdin: $ELAPSED s" >&3
+  [ "$status" -eq 0 ]
+  [ "$ELAPSED" -lt 55 ]
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{}' ]
+}
