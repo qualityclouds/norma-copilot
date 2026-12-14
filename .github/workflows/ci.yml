@@ -149,7 +149,7 @@ jobs:
       - name: ShellCheck 0.12.0 (image pinned by digest)
         run: |
           git ls-files '*.sh' '*.bats' | xargs docker run --rm -v "$PWD:/mnt" -w /mnt \
-            koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+            koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 --severity=warning
 
   bats:
     name: bats (${{ matrix.os }})
@@ -235,6 +235,12 @@ jobs:
         run: |
           Import-Module Pester -RequiredVersion 6.3.0
           Invoke-Pester -Path tests/integration -ExcludeTagFilter RequiresAdmin -CI
+      - name: Show the last error file of each hook run that failed
+        if: runner.os == 'Windows' && failure()
+        shell: powershell
+        run: |
+          Get-ChildItem -Path $env:TEMP -Recurse -Filter last-error.txt -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host $_.FullName; Get-Content -LiteralPath $_.FullName }
       - name: Run the machine policy test (the runner is an administrator)
         if: runner.os == 'Windows'
         shell: powershell

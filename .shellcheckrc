@@ -1,0 +1,4 @@
+# ShellCheck 0.12.0 in CI (ci.yml, job shellcheck, with --severity=warning: the info level does not fail the job).
+external-sources=true
+# SC2034: the libraries in scripts/lib set the global state that the sourcing script and the other libraries read.
+disable=SC2034

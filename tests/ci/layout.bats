@@ -64,14 +64,14 @@ jq_root() {
 
 @test "the bash command uses COPILOT_PLUGIN_ROOT and the event name" {
   for event in sessionStart userPromptSubmitted agentStop preToolUse; do
-    [ "$(jq -r ".hooks.$event[0].bash" "$ROOT/com.github.copilot/hooks/hooks.json")" = "bash \"\$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" $event" ]
+    [ "$(jq -r ".hooks.${event}[0].bash" "$ROOT/com.github.copilot/hooks/hooks.json")" = "bash \"\$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" $event" ]
   done
 }
 
 @test "the powershell command is the inline wrapper of the spec (D14b) for each event" {
   for event in sessionStart userPromptSubmitted agentStop preToolUse; do
     expected='powershell -NoProfile -ExecutionPolicy Bypass -Command "try { & \"$env:COPILOT_PLUGIN_ROOT\scripts\norma-hook.ps1\" '"$event"' } catch [System.Management.Automation.PSSecurityException] { '"'"'{\"type\":\"progress\",\"message\":\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\"}'"'"'; '"'"'{}'"'"' }; exit 0"'
-    [ "$(jq -r ".hooks.$event[0].powershell" "$ROOT/com.github.copilot/hooks/hooks.json")" = "$expected" ]
+    [ "$(jq -r ".hooks.${event}[0].powershell" "$ROOT/com.github.copilot/hooks/hooks.json")" = "$expected" ]
   done
 }
 
