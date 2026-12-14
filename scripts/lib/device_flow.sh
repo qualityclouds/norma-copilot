@@ -6,6 +6,24 @@ NORMA_SCOPE='openid offline_access livecheck-plugin'
 
 now_seconds() { date +%s; }
 
+# is_number TEXT: true for digits only. Every value is checked with it before it reaches arithmetic.
+is_number() { [[ $1 =~ ^[0-9]+$ ]]; }
+
+# json_token FIELD JSON: the string value of FIELD when it is a plain token (no ';', no space, no shell text), else nothing.
+json_token() {
+  local value
+  value=$(json_get_string "$1" "$2")
+  if [[ $value =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then printf '%s' "$value"; fi
+}
+
+# safe_uri URL: the URL when it has the origin of the issuer and only URL characters, else nothing.
+safe_uri() {
+  local origin
+  origin=$(printf '%s' "$NORMA_ISSUER" | sed 's|^\([a-z]*://[^/]*\).*|\1|')
+  case $1 in "$origin"/*) ;; *) return 0 ;; esac
+  if [[ $1 =~ ^[A-Za-z0-9:/._~?=\&%+-]+$ ]]; then printf '%s' "$1"; fi
+}
+
 # token_post URL FIELD...: posts the form fields; the body goes to $NORMA_TMP/token.body and the status code is printed.
 token_post() {
   local url=$1 limit
@@ -32,36 +50,40 @@ open_browser() {
 }
 
 request_device_code() {
-  local code body now uri complete interval
+  local code body now uri complete interval expires dc user
   code=$(token_post "$NORMA_ISSUER/protocol/openid-connect/auth/device" --data-urlencode "client_id=$NORMA_CLIENT_ID" --data-urlencode "scope=$NORMA_SCOPE")
   body=$(cat "$NORMA_TMP/token.body")
   [ "$code" = 200 ] || return 1
   now=$(now_seconds)
-  uri=$(json_get_string verification_uri "$body"); [ -n "$uri" ] || uri=$NORMA_ISSUER/device
-  complete=$(json_get_string verification_uri_complete "$body"); [ -n "$complete" ] || complete=$uri
+  dc=$(json_token device_code "$body"); user=$(json_token user_code "$body")
+  [ -n "$dc" ] && [ -n "$user" ] || return 1
+  uri=$(safe_uri "$(json_get_string verification_uri "$body")"); [ -n "$uri" ] || uri=$NORMA_ISSUER/device
+  complete=$(safe_uri "$(json_get_string verification_uri_complete "$body")"); [ -n "$complete" ] || complete=$uri
   interval=$(printf '%s' "$body" | sed -n 's/.*"interval"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p'); interval=${interval:-5}
-  NORMA_DEVICE_STATE="dc=$(json_get_string device_code "$body");code=$(json_get_string user_code "$body");uri=$uri;interval=$interval;exp=$((now + $(printf '%s' "$body" | sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p')));last=$now"
-  [ -n "$(pair_get dc "$NORMA_DEVICE_STATE")" ] || return 1
+  expires=$(printf '%s' "$body" | sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p'); expires=${expires:-600}
+  NORMA_DEVICE_STATE="dc=$dc;code=$user;uri=$uri;interval=$interval;exp=$((now + expires));last=$now"
   save_device_state "$NORMA_ISSUER" "$NORMA_DEVICE_STATE"
   open_browser "$complete" || true
 }
 
 # poll_device_token STATE: sets NORMA_STEP to granted, pending or restart.
 poll_device_token() {
-  local state=$1 now code body err
+  local state=$1 now code body err last interval
   now=$(now_seconds)
   NORMA_STEP=pending
-  [ $((now - $(pair_get last "$state"))) -ge "$(pair_get interval "$state")" ] || return 0
+  last=$(pair_get last "$state"); interval=$(pair_get interval "$state")
+  if ! is_number "$last" || ! is_number "$interval"; then NORMA_STEP=restart; return 0; fi
+  [ $((now - last)) -ge "$interval" ] || return 0
   state=${state/last=*/last=$now}
   save_device_state "$NORMA_ISSUER" "$state"
   printf '%s' "$(pair_get dc "$state")" > "$NORMA_TMP/dc"
   code=$(token_post "$NORMA_ISSUER/protocol/openid-connect/token" --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:device_code' \
     --data-urlencode "device_code@dc" --data-urlencode "client_id=$NORMA_CLIENT_ID")
   body=$(cat "$NORMA_TMP/token.body")
-  if [ "$code" = 200 ] && [ -n "$(json_get_string access_token "$body")" ]; then NORMA_STEP=granted; NORMA_TOKEN_BODY=$body; return 0; fi
+  if [ "$code" = 200 ] && [ -n "$(json_token access_token "$body")" ]; then NORMA_STEP=granted; NORMA_TOKEN_BODY=$body; return 0; fi
   err=$(json_get_string error "$body")
   case $err in
-    slow_down) save_device_state "$NORMA_ISSUER" "${state/interval=$(pair_get interval "$state")/interval=$(($(pair_get interval "$state") + 5))}" ;;
+    slow_down) save_device_state "$NORMA_ISSUER" "${state/interval=$interval/interval=$((interval + 5))}" ;;
     expired_token | access_denied) NORMA_STEP=restart ;;
   esac
 }
@@ -69,8 +91,8 @@ poll_device_token() {
 # save_token_body BODY OLD_REFRESH: keeps the old refresh token when the answer has none.
 save_token_body() {
   local access refresh expires
-  access=$(json_get_string access_token "$1")
-  refresh=$(json_get_string refresh_token "$1"); [ -n "$refresh" ] || refresh=$2
+  access=$(json_token access_token "$1")
+  refresh=$(json_token refresh_token "$1"); [ -n "$refresh" ] || refresh=$2
   expires=$(printf '%s' "$1" | sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p'); expires=${expires:-300}
   save_credential "$NORMA_ISSUER" "access=$access;refresh=$refresh;exp=$(($(now_seconds) + expires))"
   NORMA_ACCESS=$access
@@ -79,7 +101,8 @@ save_token_body() {
 token_is_fresh() {
   local exp
   exp=$(pair_get exp "$1")
-  [ -n "$(pair_get access "$1")" ] && [ -n "$exp" ] && [ $((exp - 30)) -gt "$(now_seconds)" ]
+  is_number "$exp" || return 1
+  [ -n "$(pair_get access "$1")" ] && [ $((exp - 30)) -gt "$(now_seconds)" ]
 }
 
 # refresh_credential: sets NORMA_ACCESS, or NORMA_REFRESH_RESULT to nocredential or unavailable.
@@ -93,7 +116,7 @@ refresh_credential() {
   code=$(token_post "$NORMA_ISSUER/protocol/openid-connect/token" --data-urlencode 'grant_type=refresh_token' \
     --data-urlencode "refresh_token@rt" --data-urlencode "client_id=$NORMA_CLIENT_ID")
   body=$(cat "$NORMA_TMP/token.body")
-  if [ "$code" = 200 ] && [ -n "$(json_get_string access_token "$body")" ]; then save_token_body "$body" "$(pair_get refresh "$cred")"; return 0; fi
+  if [ "$code" = 200 ] && [ -n "$(json_token access_token "$body")" ]; then save_token_body "$body" "$(pair_get refresh "$cred")"; return 0; fi
   err=$(json_get_string error "$body")
   if [ "$err" = invalid_grant ]; then clear_credential "$NORMA_ISSUER"; NORMA_REFRESH_RESULT=nocredential; else NORMA_REFRESH_RESULT=unavailable; fi
 }

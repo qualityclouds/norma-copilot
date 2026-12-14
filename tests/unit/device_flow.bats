@@ -98,3 +98,36 @@ setup() {
   refresh_with_lock
   [ "$(wc -l < "$NORMA_TMP/posts")" -eq 1 ]
 }
+
+@test "token_is_fresh never evaluates a stored exp that is not a number" {
+  token_is_fresh 'access=x;exp=a[$(touch '"$BATS_TEST_TMPDIR"'/P)];refresh=r;exp=1' || true
+  [ ! -e "$BATS_TEST_TMPDIR/P" ]
+  run ! token_is_fresh 'access=x;exp=abc;refresh=r'
+}
+
+@test "poll_device_token restarts on a stored state with a non-numeric last or interval" {
+  poll_device_token 'dc=d;code=c;uri=u;interval=5;exp=9999999999;last=a[$(touch '"$BATS_TEST_TMPDIR"'/P)]'
+  [ ! -e "$BATS_TEST_TMPDIR/P" ]
+  [ "$NORMA_STEP" = restart ]
+  poll_device_token 'dc=d;code=c;uri=u;interval=x;exp=9999999999;last=1'
+  [ "$NORMA_STEP" = restart ]
+}
+
+@test "a device code or token with ';exp=' or '\$(...)' is never stored" {
+  TOKEN_STATUS=200
+  TOKEN_BODY='{"device_code":"d;exp=a[$(touch P)]","user_code":"AB-CD","expires_in":600}'
+  run ! request_device_code
+  [ -z "$(read_device_state "$NORMA_ISSUER")" ]
+  TOKEN_BODY='{"access_token":"x;exp=1","refresh_token":"r$(id)","expires_in":300}'
+  save_credential "$NORMA_ISSUER" 'access=old;refresh=R;exp=1'
+  refresh_credential
+  [ "$(pair_get refresh "$(read_credential "$NORMA_ISSUER")")" = R ]
+  [ "$(pair_get access "$(read_credential "$NORMA_ISSUER")")" = old ]
+}
+
+@test "a verification URI outside the issuer origin is replaced by the device page" {
+  TOKEN_STATUS=200
+  TOKEN_BODY='{"device_code":"d3","user_code":"IJ-KL","verification_uri":"https://evil.example.org/x;y","expires_in":600}'
+  request_device_code
+  [ "$(pair_get uri "$NORMA_DEVICE_STATE")" = "$NORMA_ISSUER/device" ]
+}
