@@ -109,3 +109,9 @@ setup() {
   echo "$job" | grep -q "SIGNED: \${{ vars.CODE_SIGNING_ENABLED == 'true' && 'signed' || '' }}"
   echo "$job" | grep -q 'install-and-check.sh .* "\$SIGNED"'
 }
+
+@test "copilot-e2e gives the Copilot token only to the two steps that run the scenarios" {
+  run ! grep -q '^      COPILOT_E2E_TOKEN:' "$CI"
+  [ "$(grep -c 'COPILOT_E2E_TOKEN: ' "$CI")" -eq 2 ]
+  grep -q 'default: "1.0.126"' "$CI"
+}

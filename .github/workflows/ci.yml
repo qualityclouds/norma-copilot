@@ -6,6 +6,11 @@ name: ci
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      copilot-cli-version:
+        description: "Copilot CLI version of the copilot-e2e job (a manual run never installs latest)"
+        type: string
+        default: "1.0.126"
   push:
     branches: [main]
   workflow_call:
@@ -285,8 +290,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
-    env:
-      COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -301,7 +304,7 @@ jobs:
           npm i -g "@github/copilot@$CLI_VERSION"
           echo "copilot cli version: $(copilot --version | head -1)"
         env:
-          CLI_VERSION: ${{ inputs.copilot-cli-version || 'latest' }}
+          CLI_VERSION: ${{ inputs.copilot-cli-version }}
       - name: Use the system bash 3.2 first on macOS
         if: runner.os == 'macOS'
         run: |
@@ -311,10 +314,14 @@ jobs:
       - name: Scenarios A, B and C on macOS and Linux
         if: runner.os != 'Windows'
         run: bash tests/e2e/copilot-cli/run-linux-copilot.sh A B C
+        env:
+          COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
       - name: Scenarios A, B and C on Windows
         if: runner.os == 'Windows'
         shell: powershell
         run: ./tests/e2e/copilot-cli/Invoke-CopilotE2E.ps1 -Scenario A, B, C
+        env:
+          COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
 
   ci-ok:
     name: ci-ok
