@@ -11,7 +11,7 @@ try {
     foreach ($module in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'lib') -Filter '*.ps1')) { . $module.FullName }
     $output = @(Invoke-NormaHook -HookEvent $HookEvent)
 } catch {
-    $script:NormaLastError = $_.Exception.GetType().Name + ': ' + $_.Exception.Message
+    $script:NormaLastError = $_.Exception.GetType().Name + ': ' + $_.Exception.Message + ' (' + [System.IO.Path]::GetFileName([string]$_.InvocationInfo.ScriptName) + ':' + $_.InvocationInfo.ScriptLineNumber + ')'
     $output = @()
 }
 if ($HookEvent -ne 'status') {
