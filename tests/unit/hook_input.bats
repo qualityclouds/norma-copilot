@@ -12,14 +12,16 @@ setup() {
 }
 
 @test "hook_field reads the camelCase name and the snake_case name" {
-  [ "$(hook_field "$(cat "$FIXTURES/copilot-cli/pre-tool-use-object.json")" sessionId session_id)" = s1 ]
+  [ "$(hook_field "$(cat "$FIXTURES/copilot-cli/preToolUse-powershell-commit.json")" sessionId session_id)" = 00000000-0000-4000-8000-000000000001 ]
   [ "$(hook_field "$(cat "$FIXTURES/vscode/pre-tool-use.json")" sessionId session_id)" = s2 ]
   [ "$(hook_field "$(cat "$FIXTURES/vscode/pre-tool-use.json")" toolCallId tool_use_id)" = call-3 ]
 }
 
-@test "a transcriptPath that is null and a missing stopHookActive give empty values" {
-  json=$(cat "$FIXTURES/copilot-cli/agent-stop-old-shape.json")
+@test "a missing transcriptPath gives an empty value and the agentStop of Copilot CLI sends stop_hook_active in snake_case" {
+  json=$(cat "$FIXTURES/copilot-cli/sessionStart.json")
   [ -z "$(hook_field "$json" transcriptPath transcript_path)" ]
+  [ "$(json_get_bool stop_hook_active "$(cat "$FIXTURES/copilot-cli/agentStop.json")")" = false ]
+  [ "$(json_get_bool stop_hook_active "$(cat "$FIXTURES/copilot-cli/agentStop-after-block.json")")" = true ]
   [ "$(json_get_bool stopHookActive "$json")" != true ]
   [ "$(json_get_bool stop_hook_active "$json")" != true ]
 }
@@ -29,19 +31,26 @@ setup() {
 }
 
 @test "hook_tool_command reads toolArgs as an object" {
-  [ "$(hook_tool_command "$(cat "$FIXTURES/copilot-cli/pre-tool-use-object.json")")" = 'git commit -m x' ]
+  [ "$(hook_tool_command "$(cat "$FIXTURES/copilot-cli/preToolUse-powershell-commit.json")")" = 'git commit -m add' ]
 }
 
 @test "hook_tool_command reads toolArgs as a JSON string" {
-  [ "$(hook_tool_command "$(cat "$FIXTURES/copilot-cli/pre-tool-use-string-args.json")")" = 'git commit -m "a b"' ]
+  json=$(jq -c '.toolArgs |= tojson' "$FIXTURES/copilot-cli/preToolUse-powershell-commit.json")
+  [ "$(hook_tool_command "$json")" = 'git commit -m add' ]
 }
 
 @test "hook_tool_command reads tool_input of VS Code" {
   [ "$(hook_tool_command "$(cat "$FIXTURES/vscode/pre-tool-use.json")")" = 'git commit -m x' ]
 }
 
+@test "hook_tool_command is empty for the MCP live_check input, which has no command" {
+  [ -z "$(hook_tool_command "$(cat "$FIXTURES/copilot-cli/preToolUse-mcp-live_check.json")")" ]
+  [ "$(jq -r .toolName "$FIXTURES/copilot-cli/preToolUse-mcp-live_check.json")" = norma-live_check ]
+  is_refused_tool "$(jq -r .toolName "$FIXTURES/copilot-cli/preToolUse-mcp-live_check.json")"
+}
+
 @test "hook_tool_command is empty when there are no tool arguments" {
-  [ -z "$(hook_tool_command "$(cat "$FIXTURES/copilot-cli/agent-stop-old-shape.json")")" ]
+  [ -z "$(hook_tool_command "$(cat "$FIXTURES/copilot-cli/sessionStart.json")")" ]
 }
 
 @test "is_refused_tool matches the Norma MCP tools by their suffix only" {

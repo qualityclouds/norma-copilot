@@ -1,1 +1,0 @@
-{"sessionId":"s1","timestamp":1700000000000,"cwd":"/work/demo","toolCallId":"call-1","toolName":"bash","toolArgs":{"command":"git commit -m x"},"transcriptPath":"/home/u/.copilot/session-state/s1/events.jsonl","stopHookActive":false}

@@ -11,18 +11,22 @@ BeforeAll {
 
 Describe 'Get-NormaField' {
     It 'reads the camelCase name and the snake_case name' {
-        $cli = Read-Fixture 'copilot-cli\pre-tool-use-object.json'
+        $cli = Read-Fixture 'copilot-cli\preToolUse-powershell-commit.json'
         $code = Read-Fixture 'vscode\pre-tool-use.json'
-        Get-NormaField $cli @('sessionId', 'session_id') | Should -BeExactly 's1'
+        Get-NormaField $cli @('sessionId', 'session_id') | Should -BeExactly '00000000-0000-4000-8000-000000000001'
         Get-NormaField $code @('sessionId', 'session_id') | Should -BeExactly 's2'
         Get-NormaField $code @('toolCallId', 'tool_use_id') | Should -BeExactly 'call-3'
     }
 
-    It 'returns null for a missing field and for a transcriptPath that is null' {
-        $old = Read-Fixture 'copilot-cli\agent-stop-old-shape.json'
-        Get-NormaField $old @('transcriptPath', 'transcript_path') | Should -BeNullOrEmpty
-        Get-NormaField $old @('stopHookActive', 'stop_hook_active') | Should -BeNullOrEmpty
-        [bool](Get-NormaField $old @('stopHookActive', 'stop_hook_active')) | Should -BeFalse
+    It 'returns null for a missing field' {
+        $start = Read-Fixture 'copilot-cli\sessionStart.json'
+        Get-NormaField $start @('transcriptPath', 'transcript_path') | Should -BeNullOrEmpty
+        [bool](Get-NormaField $start @('stopHookActive', 'stop_hook_active')) | Should -BeFalse
+    }
+
+    It 'reads stop_hook_active of the agentStop of Copilot CLI, false at first and true after a block' {
+        [bool](Get-NormaField (Read-Fixture 'copilot-cli\agentStop.json') @('stop_hook_active', 'stopHookActive')) | Should -BeFalse
+        [bool](Get-NormaField (Read-Fixture 'copilot-cli\agentStop-after-block.json') @('stop_hook_active', 'stopHookActive')) | Should -BeTrue
     }
 
     It 'reads stop_hook_active from the VS Code input' {
@@ -32,19 +36,22 @@ Describe 'Get-NormaField' {
 
 Describe 'Get-NormaToolCommand' {
     It 'reads toolArgs as an object' {
-        Get-NormaToolCommand (Read-Fixture 'copilot-cli\pre-tool-use-object.json') | Should -BeExactly 'git commit -m x'
+        Get-NormaToolCommand (Read-Fixture 'copilot-cli\preToolUse-powershell-commit.json') | Should -BeExactly 'git commit -m add'
     }
 
     It 'reads toolArgs as a JSON string' {
-        Get-NormaToolCommand (Read-Fixture 'copilot-cli\pre-tool-use-string-args.json') | Should -BeExactly 'git commit -m "a b"'
+        $hookInput = Read-Fixture 'copilot-cli\preToolUse-powershell-commit.json'
+        $hookInput.toolArgs = ($hookInput.toolArgs | ConvertTo-Json -Compress)
+        Get-NormaToolCommand $hookInput | Should -BeExactly 'git commit -m add'
     }
 
     It 'reads tool_input of VS Code' {
         Get-NormaToolCommand (Read-Fixture 'vscode\pre-tool-use.json') | Should -BeExactly 'git commit -m x'
     }
 
-    It 'returns an empty string when there are no tool arguments' {
-        Get-NormaToolCommand (Read-Fixture 'copilot-cli\agent-stop-old-shape.json') | Should -BeExactly ''
+    It 'returns an empty string for the MCP live_check input and when there are no tool arguments' {
+        Get-NormaToolCommand (Read-Fixture 'copilot-cli\preToolUse-mcp-live_check.json') | Should -BeExactly ''
+        Get-NormaToolCommand (Read-Fixture 'copilot-cli\sessionStart.json') | Should -BeExactly ''
     }
 
     It 'returns a toolArgs string that is not JSON as it is' {
