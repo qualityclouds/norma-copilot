@@ -1,15 +1,16 @@
 # Keycloak for the device flow E2E tests. Start: docker compose -f tests/e2e/keycloak/compose.yml up -d
 # then wait with: tests/e2e/keycloak/wait-for-keycloak.sh
-# The realm is imported at start. The port is bound to 127.0.0.1 only. Test values only.
+# The realm is imported at start. The host port is free (chosen by Docker) and bound to 127.0.0.1 only; keycloak-url.sh prints the base URL. Test values only.
 name: qsa-2921-keycloak
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4.7
+    # Keycloak 26.4.7, pinned by digest
+    image: quay.io/keycloak/keycloak@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
     command: ["start-dev", "--import-realm", "--http-port=8080"]
     environment:
       KC_HEALTH_ENABLED: "true"
       KC_HOSTNAME_STRICT: "false"
     ports:
-      - "127.0.0.1:18080:8080"
+      - "127.0.0.1::8080"
     volumes:
       - ./norma-plugin-test-realm.json:/opt/keycloak/data/import/norma-plugin-test-realm.json:ro

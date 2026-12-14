@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 # E2E tests of the device flow against a real Keycloak 26.4.7 (compose.yml) and of norma-hook.sh with it.
 # Start Keycloak first: docker compose -f tests/e2e/keycloak/compose.yml up -d, then tests/e2e/keycloak/wait-for-keycloak.sh
-# NORMA_E2E_KEYCLOAK sets the base URL (default http://127.0.0.1:18080). NORMA_E2E_REQUIRED=1 fails instead of skipping.
+# NORMA_E2E_KEYCLOAK sets the base URL (default: the free port of the compose project, from keycloak-url.sh). NORMA_E2E_REQUIRED=1 fails instead of skipping.
 # NORMA_E2E_AI_DEV=1 adds a read-only check of the discovery document of the ai-dev realm.
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  BASE=${NORMA_E2E_KEYCLOAK:-http://127.0.0.1:18080}
+  BASE=$(bash "$ROOT/tests/e2e/keycloak/keycloak-url.sh" 2> /dev/null || printf http://127.0.0.1:9)
   ISSUER=$BASE/realms/norma-plugin-test
   if ! curl -sf --max-time 5 "$ISSUER/.well-known/openid-configuration" > /dev/null; then
     [ -z "${NORMA_E2E_REQUIRED:-}" ] || { echo "Keycloak is not reachable at $BASE" >&2; return 1; }

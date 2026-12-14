@@ -261,6 +261,7 @@ jobs:
       - name: Start Keycloak 26.4.7 with the test realm
         run: |
           docker compose -f tests/e2e/keycloak/compose.yml up -d
+          echo "NORMA_E2E_KEYCLOAK=$(bash tests/e2e/keycloak/keycloak-url.sh)" >> "$GITHUB_ENV"
           bash tests/e2e/keycloak/wait-for-keycloak.sh
       - name: Run the device flow tests with bats
         run: |

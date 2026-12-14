@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Waits until the realm of the test Keycloak answers. Usage: wait-for-keycloak.sh [BASE_URL] [SECONDS]
+# Waits until the realm of the test Keycloak answers. Usage: wait-for-keycloak.sh [BASE_URL] [SECONDS] (BASE_URL defaults to keycloak-url.sh)
 set -eu
 
-base=${1:-http://127.0.0.1:18080}
+base=${1:-$(bash "$(dirname "${BASH_SOURCE[0]}")/keycloak-url.sh")}
 limit=${2:-180}
 waited=0
 until curl -sf --max-time 3 "$base/realms/norma-plugin-test/.well-known/openid-configuration" > /dev/null; do

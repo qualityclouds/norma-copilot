@@ -1,9 +1,14 @@
 # E2E tests of DeviceFlow.ps1 against a real Keycloak (compose.yml). The credential store is kept in memory so the
 # test runs on any OS with PowerShell 7 and on Windows PowerShell 5.1. device-login.sh plays the browser (bash and curl).
-# NORMA_E2E_KEYCLOAK sets the base URL (default http://127.0.0.1:18080). NORMA_E2E_BASH sets the bash to use.
+# NORMA_E2E_KEYCLOAK sets the base URL (default: the free port of the compose project, from keycloak-url.sh). NORMA_E2E_BASH sets the bash to use.
 # NORMA_E2E_REQUIRED=1 fails instead of skipping when Keycloak is not reachable.
 BeforeDiscovery {
-    $script:BaseUrl = if ($env:NORMA_E2E_KEYCLOAK) { $env:NORMA_E2E_KEYCLOAK } else { 'http://127.0.0.1:18080' }
+    $script:BaseUrl = 'http://127.0.0.1:9'
+    $urlScript = Join-Path $PSScriptRoot 'keycloak-url.sh'
+    $bashForUrl = if ($env:NORMA_E2E_BASH) { $env:NORMA_E2E_BASH } else { 'bash' }
+    $found = if ($env:NORMA_E2E_KEYCLOAK) { $env:NORMA_E2E_KEYCLOAK } else { try { (& $bashForUrl $urlScript 2> $null) } catch { '' } }
+    if ($found) { $script:BaseUrl = ([string]@($found)[0]).Trim() }
+    $env:NORMA_E2E_KEYCLOAK = $script:BaseUrl
     $script:Reachable = $false
     try { $script:Reachable = ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri ($script:BaseUrl + '/realms/norma-plugin-test/.well-known/openid-configuration')).StatusCode -eq 200) } catch { Write-Verbose 'Keycloak is not reachable' }
     if (-not $script:Reachable -and $env:NORMA_E2E_REQUIRED) { throw ('Keycloak is not reachable at ' + $script:BaseUrl) }
@@ -27,8 +32,7 @@ BeforeAll {
     [void][System.IO.Directory]::CreateDirectory($Folder)
     $env:NORMA_BROWSER_LOG = Join-Path $Folder 'browser.log'
     $env:LOCALAPPDATA = $Folder
-    $base = if ($env:NORMA_E2E_KEYCLOAK) { $env:NORMA_E2E_KEYCLOAK } else { 'http://127.0.0.1:18080' }
-    $script:Config = @{ Issuer = $base + '/realms/norma-plugin-test'; ClientId = 'norma-copilot-plugin' }
+    $script:Config = @{ Issuer = $env:NORMA_E2E_KEYCLOAK + '/realms/norma-plugin-test'; ClientId = 'norma-copilot-plugin' }
     $script:Bash = if ($env:NORMA_E2E_BASH) { $env:NORMA_E2E_BASH } else { 'bash' }
 
     function Invoke-BrowserLogin {
