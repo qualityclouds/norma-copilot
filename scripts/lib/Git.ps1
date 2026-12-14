@@ -21,11 +21,23 @@ function Read-NormaStreamTask {
     return $true
 }
 
+# CreateProcess looks in the current folder before PATH, so a repository could plant a git.exe.
+# PowerShell command discovery does not search the current folder: resolve git once, to an absolute path.
+function Get-NormaGitPath {
+    if ($null -ne $script:NormaGitPath) { return $script:NormaGitPath }
+    $command = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $command) { return $null }
+    $script:NormaGitPath = $command.Source
+    return $script:NormaGitPath
+}
+
 function Invoke-NormaGit {
     param([string]$WorkDir, [string[]]$Arguments, [int]$TimeoutSec = 10, [string]$StdinText = $null)
     $limit = [math]::Min($TimeoutSec, (Get-NormaSecondsLeft))
+    $gitPath = Get-NormaGitPath
+    if (-not $gitPath) { return @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } }
     $info = New-Object System.Diagnostics.ProcessStartInfo
-    $info.FileName = 'git'
+    $info.FileName = $gitPath
     $info.Arguments = ((@('-c', 'core.quotepath=off', '--no-optional-locks') + $Arguments) | ForEach-Object { ConvertTo-NormaArgument $_ }) -join ' '
     $info.WorkingDirectory = $WorkDir
     $info.UseShellExecute = $false
