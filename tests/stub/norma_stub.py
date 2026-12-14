@@ -172,7 +172,8 @@ class Handler(BaseHTTPRequestHandler):
         fields = [(p["name"], p["bytes"].decode("utf-8", "replace")) for p in parts if p["filename"] is None]
         files = group_files(parts)
         self.record("hook", event=event, token=token, fields=fields, files=[{k: base64.b64encode(v).decode() for k, v in f.items()} for f in files],
-                    parts=[{"name": p["name"], "filename": p["filename"]} for p in parts])
+                    parts=[{"name": p["name"], "filename": p["filename"]} for p in parts],
+                    content_type=self.headers.get("Content-Type", ""), raw=base64.b64encode(body).decode())
         with LOCK:
             config = dict(STATE["config"])
             valid = token in STATE["valid_access"]
