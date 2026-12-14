@@ -35,10 +35,14 @@ BeforeAll {
     $script:Config = @{ Issuer = $env:NORMA_E2E_KEYCLOAK + '/realms/norma-plugin-test'; ClientId = 'norma-copilot-plugin' }
     $script:Bash = if ($env:NORMA_E2E_BASH) { $env:NORMA_E2E_BASH } else { 'bash' }
 
+    # The password of the test user is in a private file: the script never takes it on a command line.
+    $script:PasswordFile = Join-Path $Folder 'password.txt'
+    [System.IO.File]::WriteAllText($script:PasswordFile, "plugin-test-password`n")
+
     function Invoke-BrowserLogin {
         param([string]$Url)
         $script_ = Join-Path $Root 'tests/e2e/keycloak/device-login.sh'
-        & $Bash $script_ $Url 'plugin-test-user' 'plugin-test-password' | Out-Null
+        & $Bash $script_ $Url 'plugin-test-user' ($script:PasswordFile -replace '\\', '/') | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'device-login.sh failed' }
     }
 

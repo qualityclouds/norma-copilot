@@ -20,8 +20,15 @@ new_device_request() {
   DEVICE=$(curl -s -X POST "$ISSUER/protocol/openid-connect/auth/device" -d client_id=norma-copilot-plugin -d 'scope=openid offline_access livecheck-plugin')
 }
 
+# password_file: the password of the test user in a private file (the script never takes it on a command line).
+password_file() {
+  printf 'plugin-test-password\n' > "$BATS_TEST_TMPDIR/pw"
+  chmod 600 "$BATS_TEST_TMPDIR/pw"
+  printf '%s' "$BATS_TEST_TMPDIR/pw"
+}
+
 approve_device() {
-  bash "$ROOT/tests/e2e/keycloak/device-login.sh" "$(jq -r .verification_uri_complete <<< "$DEVICE")" plugin-test-user plugin-test-password
+  bash "$ROOT/tests/e2e/keycloak/device-login.sh" "$(jq -r .verification_uri_complete <<< "$DEVICE")" plugin-test-user "$(password_file)"
 }
 
 # login: a device request, the approval, and the token answer in TOKENS (waits for the polling interval).
@@ -84,10 +91,10 @@ login() {
   input=$(jq -nc --arg cwd "$repo" '{sessionId: "s1", cwd: $cwd, toolCallId: "c1", toolName: "bash", toolArgs: {command: "git commit -m x"}}')
   run bash "$ROOT/scripts/norma-hook.sh" preToolUse <<< "$input"
   [[ $output == *'Norma: log in to check the code of GitHub Copilot'* ]]
-  bash "$ROOT/tests/e2e/keycloak/device-login.sh" "$(head -n 1 "$NORMA_BROWSER_LOG")" plugin-test-user plugin-test-password
+  bash "$ROOT/tests/e2e/keycloak/device-login.sh" "$(head -n 1 "$NORMA_BROWSER_LOG")" plugin-test-user "$(password_file)"
   sleep 6
   run bash "$ROOT/scripts/norma-hook.sh" preToolUse <<< "$input"
-  [[ $output == *'Norma is not available. 1 files are not checked.'* ]]
+  [[ $output == *'Norma: Norma is not available. 1 file is not checked.'* ]]
   # shellcheck source=../../../scripts/lib/turn_state.sh
   . "$ROOT/scripts/lib/turn_state.sh"
   # shellcheck source=../../../scripts/lib/credential_store.sh
