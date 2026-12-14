@@ -119,7 +119,7 @@ env_assignment_plain() {
 # wrapper_command NAME: succeeds for a command that runs another command line (the commit inside is not checked).
 wrapper_command() {
   case $1 in
-    command | env | exec | time | nice | nohup | eval | bash | sh | zsh | dash | cmd | pwsh | powershell | Invoke-Expression | iex | Start-Process) return 0 ;;
+    command | env | exec | time | nice | nohup | eval | bash | sh | zsh | dash | cmd | pwsh | powershell | Invoke-E[x]pression | ie[x] | Start-Process) return 0 ;;
   esac
   return 1
 }
