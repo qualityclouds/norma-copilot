@@ -20,6 +20,16 @@ run_with_limit() {
   watchdog_run "$limit" "$@"
 }
 
+# watchdog_dog SECONDS PID: waits for the time to pass, then kills the process; a TERM signal ends the wait early.
+watchdog_dog() {
+  local nap
+  sleep "$1" &
+  nap=$!
+  trap 'kill "$nap" 2> /dev/null; exit 0' TERM
+  wait "$nap"
+  kill "$2" 2> /dev/null; sleep 1; kill -9 "$2" 2> /dev/null
+}
+
 # watchdog_run SECONDS COMMAND...: the command runs in the background with the stdin of the caller, kept through fd 9
 # (a background job of a script would read /dev/null), and a second process kills it when the time is over.
 watchdog_run() {
@@ -29,13 +39,7 @@ watchdog_run() {
   "$@" <&9 &
   pid=$!
   exec 9<&-
-  (
-    sleep "$limit" &
-    nap=$!
-    trap 'kill "$nap" 2> /dev/null; exit 0' TERM
-    wait "$nap"
-    kill "$pid" 2> /dev/null; sleep 1; kill -9 "$pid" 2> /dev/null
-  ) > /dev/null 2>&1 &
+  watchdog_dog "$limit" "$pid" > /dev/null 2>&1 &
   dog=$!
   wait "$pid"
   status=$?
