@@ -123,6 +123,10 @@ class Handler(BaseHTTPRequestHandler):
     def token(self, body):
         form = dict(item.split("=", 1) for item in body.decode().split("&") if "=" in item)
         self.record("token", grant=form.get("grant_type", ""), form_keys=sorted(form))
+        with LOCK:
+            delay = STATE["config"].get("token_delay", 0)
+        if delay and not form.get("grant_type", "").endswith("device_code"):
+            time.sleep(delay)
         if form.get("grant_type", "").endswith("device_code"):
             return self.device_token()
         return self.refresh_token(form.get("refresh_token", ""))

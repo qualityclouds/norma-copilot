@@ -140,4 +140,37 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
         $text | Should -BeLike '*the PowerShell policy of this machine blocks the Norma hooks*'
         $text.TrimEnd().EndsWith('{}') | Should -BeTrue
     }
+
+    It 'prints the progress line and {} at the end of the turn in a folder that is not git and in a repository with no remote' {
+        $plain = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-plain-' + [guid]::NewGuid().ToString('N'))
+        [void][System.IO.Directory]::CreateDirectory($plain)
+        $noRemote = New-TestRepo -Remote $null
+        Set-Content -LiteralPath (Join-Path $noRemote 'app.py') -Value 'print(9)'
+        foreach ($folder in $plain, $noRemote) {
+            $result = Invoke-NormaScript $Stub 'agentStop' @{ sessionId = 's1'; cwd = $folder } $Data
+            $result.ExitCode | Should -Be 0
+            $result.Output.Count | Should -Be 2
+            $result.Output[0] | Should -BeLike '{"type":"progress"*Norma checks only git repositories with a remote. Files are not checked.*'
+            $result.Output[1] | Should -BeExactly '{}'
+        }
+        (Get-StubLog $Stub).Count | Should -Be 0
+    }
+
+    It 'answers in under 60 seconds and denies with the stored value refuse when the token endpoint, the hook endpoint and the refresh lock are all slow' {
+        Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(2)'
+        Invoke-TestGit $Repo @('add', 'app.py')
+        Invoke-StubControl $Stub '/_stub/config' @{ expires_in = 1; when_unchecked = 'refuse' }
+        Invoke-DeviceLogin
+        [void](Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data)
+        Start-Sleep -Seconds 2
+        Invoke-StubControl $Stub '/_stub/config' @{ mode = 'slow'; delay = 60; token_delay = 60 }
+        $folder = Join-Path $Data 'Norma\copilot'
+        [void][System.IO.Directory]::CreateDirectory($folder)
+        $lock = New-Object System.IO.FileStream((Join-Path $folder 'refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
+        } finally { $lock.Dispose() }
+        $result.Seconds | Should -BeLessThan 60
+        $result.Output[-1] | Should -BeLike '*"permissionDecision":"deny"*Your organization requires a live check before each commit.*'
+    }
 }

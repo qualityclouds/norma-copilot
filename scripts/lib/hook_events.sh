@@ -64,7 +64,7 @@ handle_prompt_submitted() {
 
 handle_agent_stop() {
   local folder
-  if ! repository "$NORMA_CWD"; then format_progress "$NORMA_NO_REMOTE_TEXT"; printf '{}\n'; return 0; fi
+  if ! repository "$NORMA_CWD" || [ -z "$NORMA_REMOTE" ]; then format_progress "$NORMA_NO_REMOTE_TEXT"; printf '{}\n'; return 0; fi
   folder=$(session_folder "$NORMA_SESSION_ID")
   dirty_files "$NORMA_REPO_ROOT"
   changed_files "$folder"

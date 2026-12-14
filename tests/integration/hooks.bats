@@ -248,6 +248,23 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$BATS_TEST_TMPDIR/plain\"}"
   [ "$status" -eq 0 ]
   [ "$(final_line)" = '{}' ]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ ${lines[0]} == '{"type":"progress"'*'Norma checks only git repositories with a remote. Files are not checked.'* ]]
+  [ "$(stub_log | jq length)" = 0 ]
+}
+
+@test "agentStop in a folder that is not git, or in a repository with no remote, prints the progress line and {}" {
+  mkdir -p "$BATS_TEST_TMPDIR/plain"
+  noremote=$(BATS_TEST_TMPDIR="$BATS_TEST_TMPDIR/noremote-parent" make_repo '')
+  printf 'print(9)\n' > "$noremote/app.py"
+  for dir in "$BATS_TEST_TMPDIR/plain" "$noremote"; do
+    run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$dir\"}"
+    [ "$status" -eq 0 ]
+    [ "${#lines[@]}" -eq 2 ]
+    [[ ${lines[0]} == '{"type":"progress"'*'Norma checks only git repositories with a remote. Files are not checked.'* ]]
+    [ "${lines[1]}" = '{}' ]
+  done
+  [ "$(stub_log | jq length)" = 0 ]
 }
 
 @test "the remote forms are sent unchanged and the first remote is used without origin" {
@@ -298,4 +315,21 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   run env PATH="$BATS_TEST_TMPDIR/bin" /bin/bash "$REPO_ROOT_DIR/scripts/norma-hook.sh" preToolUse <<< "$(commit_input)"
   [ "$status" -eq 0 ]
   [[ $output == *'ABCD-EFGH'* ]]
+}
+
+@test "the stub token endpoint, the stub hook endpoint and the refresh lock are all slow: one final object in under 60 seconds, deny with refuse" {
+  stage_change 'print(2)'
+  stub_control config '{"expires_in":1,"when_unchecked":"refuse"}'
+  device_login "$REPO"
+  run_hook preToolUse "$(commit_input)"
+  sleep 2
+  stub_control config '{"mode":"slow","delay":60,"token_delay":60}'
+  mkdir -p "$XDG_CONFIG_HOME/norma/copilot/refresh.lock"
+  start=$(date +%s)
+  run_hook preToolUse "$(commit_input)"
+  elapsed=$(($(date +%s) - start))
+  [ "$elapsed" -lt 60 ]
+  [ "$status" -eq 0 ]
+  [[ $(final_line) == *'"permissionDecision":"deny"'*'Your organization requires a live check before each commit.'* ]]
+  [ "$(printf '%s\n' "$output" | grep -c '^{"permissionDecision"')" = 1 ]
 }
