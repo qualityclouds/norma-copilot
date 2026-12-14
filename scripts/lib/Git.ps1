@@ -49,31 +49,44 @@ function Invoke-NormaGit {
     return Wait-NormaGit -Info $info -LimitSec $limit -StdinText $StdinText
 }
 
+# Writes the text to the stdin of git within the limit: a git that never reads its stdin must not block the hook.
 function Write-NormaGitStdin {
-    param($Process, [string]$StdinText)
-    if ($null -eq $StdinText) { return }
+    param($Process, [string]$StdinText, [int]$LimitMs)
+    if ($null -eq $StdinText) { return $true }
     $bytes = $script:NormaUtf8.GetBytes($StdinText)
-    $Process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+    $task = $Process.StandardInput.BaseStream.WriteAsync($bytes, 0, $bytes.Length)
+    if (-not $task.Wait($LimitMs)) { return $false }
     $Process.StandardInput.Close()
+    return $true
 }
 
 function Wait-NormaGit {
     param($Info, [double]$LimitSec, [string]$StdinText)
     $failed = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) }
     if ($LimitSec -le 0) { return $failed }
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $process = [System.Diagnostics.Process]::Start($Info)
         $memory = New-Object System.IO.MemoryStream
         $copy = $process.StandardOutput.BaseStream.CopyToAsync($memory)
         $errors = $process.StandardError.ReadToEndAsync()
-        Write-NormaGitStdin $process $StdinText
-        if (-not $process.WaitForExit([int]($LimitSec * 1000))) { try { $process.Kill() } catch { $failed.ExitCode = -2 }; return $failed }
+        $limitMs = [int]($LimitSec * 1000)
+        if (-not (Write-NormaGitStdin $process $StdinText $limitMs)) { Stop-NormaGit $process; return $failed }
+        $left = [Math]::Max(1, $limitMs - [int]$clock.ElapsedMilliseconds)
+        if (-not $process.WaitForExit($left)) { Stop-NormaGit $process; return $failed }
         [void]$copy.Wait(2000)
         [void]$errors.Wait(500)
         return @{ ExitCode = $process.ExitCode; Bytes = $memory.ToArray() }
     } catch {
         return $failed
     }
+}
+
+# Stops git and what it started: a child that stays alive keeps the pipes of the hook open and holds back the answer.
+function Stop-NormaGit {
+    param($Process)
+    try { [void](& (Join-Path $env:SystemRoot 'System32\taskkill.exe') /T /F /PID $Process.Id 2>&1) } catch { $null = $_ }
+    try { $Process.Kill() } catch { $null = $_ }
 }
 
 function ConvertFrom-NormaGitByte {

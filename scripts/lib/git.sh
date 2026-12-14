@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# All git reads. Every call has its own timeout (when the system has timeout) and stops at the deadline of the hook call.
+# All git reads. Every call has its own timeout and stops at the deadline of the hook call.
 
 seconds_left() {
   local now
@@ -8,7 +8,43 @@ seconds_left() {
   if [ "$NORMA_DEADLINE" -gt "$now" ]; then printf '%s' $((NORMA_DEADLINE - now)); else printf '0'; fi
 }
 
-# run_git DIR ARG...: runs git in DIR with the options that make its output stable.
+# run_with_limit SECONDS COMMAND...: runs the command and stops it after SECONDS (exit code 124 or 143).
+# It uses timeout when the system has it. macOS has none and rule 6a forbids an install, so a watchdog takes its place.
+run_with_limit() {
+  local limit=$1
+  shift
+  if [ -z "${NORMA_FORCE_WATCHDOG:-}" ] && command -v timeout > /dev/null 2>&1; then
+    timeout "$limit" "$@"
+    return
+  fi
+  watchdog_run "$limit" "$@"
+}
+
+# watchdog_run SECONDS COMMAND...: the command runs in the background with the stdin of the caller, kept through fd 9
+# (a background job of a script would read /dev/null), and a second process kills it when the time is over.
+watchdog_run() {
+  local limit=$1 pid dog status
+  shift
+  exec 9<&0
+  "$@" <&9 &
+  pid=$!
+  exec 9<&-
+  (
+    sleep "$limit" &
+    nap=$!
+    trap 'kill "$nap" 2> /dev/null; exit 0' TERM
+    wait "$nap"
+    kill "$pid" 2> /dev/null; sleep 1; kill -9 "$pid" 2> /dev/null
+  ) > /dev/null 2>&1 &
+  dog=$!
+  wait "$pid"
+  status=$?
+  kill "$dog" 2> /dev/null
+  wait "$dog" 2> /dev/null
+  return "$status"
+}
+
+# run_git DIR ARG...: runs git in DIR with the options that make its output stable, within its own time limit.
 run_git() {
   local dir=$1 left limit
   shift
@@ -16,11 +52,7 @@ run_git() {
   limit=10
   [ "$left" -lt "$limit" ] && limit=$left
   [ "$limit" -gt 0 ] || return 1
-  if command -v timeout > /dev/null 2>&1; then
-    GIT_TERMINAL_PROMPT=0 timeout "$limit" git -C "$dir" -c core.quotepath=off --no-optional-locks "$@"
-  else
-    GIT_TERMINAL_PROMPT=0 git -C "$dir" -c core.quotepath=off --no-optional-locks "$@"
-  fi
+  GIT_TERMINAL_PROMPT=0 run_with_limit "$limit" git -C "$dir" -c core.quotepath=off --no-optional-locks "$@"
 }
 
 # repository CWD: sets NORMA_REPO_ROOT and NORMA_REMOTE (the remote is empty when there is none).
