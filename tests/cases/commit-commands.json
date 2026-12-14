@@ -65,5 +65,10 @@
   {"name": "Start-Process wrapper", "command": "Start-Process git -ArgumentList 'commit -am x'", "isCommit": true, "isPlain": false, "repoPath": ""},
   {"name": "wrapper with -C", "command": "env git -C a commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
   {"name": "wrapper without a commit", "command": "env git log --grep commit", "isCommit": false, "isPlain": false, "repoPath": ""},
-  {"name": "bash -c without git", "command": "bash -c 'ls -la'", "isCommit": false, "isPlain": false, "repoPath": ""}
+  {"name": "bash -c without git", "command": "bash -c 'ls -la'", "isCommit": false, "isPlain": false, "repoPath": ""},
+  {"name": "nice wrapper", "command": "nice git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "zsh -c wrapper", "command": "zsh -c 'git commit -am x'", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "pwsh -Command wrapper", "command": "pwsh -Command \"git commit -m x\"", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "GIT_NAMESPACE before git", "command": "GIT_NAMESPACE=ns git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "GIT_OBJECT_DIRECTORY before git", "command": "GIT_OBJECT_DIRECTORY=/tmp/o git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""}
 ]
