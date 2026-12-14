@@ -1,0 +1,37 @@
+# Unit tests of FileSelection.ps1 with tests/cases/batches.json.
+BeforeAll {
+    $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    $script:NormaRoot = $Root
+    . (Join-Path $Root 'scripts\lib\FileSelection.ps1')
+    $script:Batches = Get-Content -Raw -LiteralPath (Join-Path $Root 'tests\cases\batches.json') | ConvertFrom-Json
+}
+
+Describe 'Split-NormaBatch' {
+    It 'groups the files like the shared cases' {
+        foreach ($case in $Batches) {
+            $files = @($case.sizes | ForEach-Object { @{ Path = 'f'; New = (New-Object byte[] $_) } })
+            $sizes = @(Split-NormaBatch $files | ForEach-Object { @($_).Count })
+            ($sizes -join ' ') | Should -BeExactly ((@($case.batches) | ForEach-Object { [string]$_ }) -join ' ')
+        }
+    }
+}
+
+Describe 'Select-NormaSentFile' {
+    It 'drops env files, documents and special modes and keeps the manifests' {
+        $names = '.env', '.env.local', 'README.md', 'notes.txt', 'requirements.txt', 'app.py', 'data.csv'
+        $files = @($names | ForEach-Object { @{ Path = $_; Mode = '100644' } })
+        $kept = @(Select-NormaSentFile $files | ForEach-Object { $_.Path })
+        ($kept -join ',') | Should -BeExactly 'requirements.txt,app.py'
+    }
+
+    It 'drops a symlink and a submodule' {
+        $files = @(@{ Path = 'link.py'; Mode = '120000' }, @{ Path = 'sub'; Mode = '160000' }, @{ Path = 'run.sh'; Mode = '100755' })
+        $kept = @(Select-NormaSentFile $files | ForEach-Object { $_.Path })
+        ($kept -join ',') | Should -BeExactly 'run.sh'
+    }
+
+    It 'finds a NUL byte in the first 8000 bytes' {
+        Test-NormaBinary ([byte[]](97, 0, 98)) | Should -BeTrue
+        Test-NormaBinary ([byte[]](97, 98)) | Should -BeFalse
+    }
+}

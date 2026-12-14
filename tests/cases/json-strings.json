@@ -1,0 +1,34 @@
+[
+  {
+    "name": "quotes",
+    "text": "say \"hi\"",
+    "json": "say \\\"hi\\\""
+  },
+  {
+    "name": "backslashes",
+    "text": "a\\b",
+    "json": "a\\\\b"
+  },
+  {
+    "name": "newline and tab",
+    "text": "a\nb\tc",
+    "json": "a\\nb\\tc"
+  },
+  {
+    "name": "unicode escape",
+    "text": "\u0001",
+    "json": "\\u0001",
+    "unescapeOnly": true
+  },
+  {
+    "name": "n-tilde",
+    "text": "ñ",
+    "json": "ñ"
+  },
+  {
+    "name": "emoji from a surrogate pair",
+    "text": "😀",
+    "json": "\\ud83d\\ude00",
+    "unescapeOnly": true
+  }
+]

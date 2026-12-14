@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Finds out if a shell command is a git commit, and if its index is what the commit takes (plain).
+# The command is split like a shell does (quotes, separators) and the git options are read as tokens.
+# The same rules as CommitCommand.ps1; tests/cases/commit-commands.json holds the shared cases.
+
+NORMA_SEP=$'\x1e'
+
+# shell_tokens COMMAND: fills NORMA_TOK with words; NORMA_SEP separates the segments.
+shell_tokens() {
+  local cmd=$1 i=0 n=${#1} c q='' word='' inword=0 next prev
+  NORMA_TOK=()
+  while [ "$i" -lt "$n" ]; do
+    c=${cmd:i:1}; next=${cmd:i+1:1}; prev=''
+    [ "$i" -gt 0 ] && prev=${cmd:i-1:1}
+    if [ -n "$q" ]; then tok_quoted; else tok_plain; fi
+    i=$((i + 1))
+  done
+  tok_flush
+}
+
+# These work on the variables of shell_tokens (bash has dynamic scope).
+# tok_quoted: one character inside quotes.
+tok_quoted() {
+  if [ "$c" = "$q" ]; then q=''; return 0; fi
+  if [ "$q" != '"' ] || [ "$c" != '\' ]; then word+=$c; return 0; fi
+  i=$((i + 1)); c=${cmd:i:1}
+  case $c in '"' | '\' | '$' | '`') word+=$c ;; *) word+="\\$c" ;; esac
+}
+
+# tok_plain: one character outside quotes.
+tok_plain() {
+  case $c in
+    "'" | '"') q=$c; inword=1 ;;
+    '\') i=$((i + 1)); word+=${cmd:i:1}; inword=1 ;;
+    ' ' | $'\t') tok_flush ;;
+    ';' | $'\n' | '|' | ')') tok_flush; tok_sep ;;
+    '`' | '(') tok_flush; tok_sep; NORMA_TOK+=('$('); tok_sep ;;
+    '&') tok_ampersand ;;
+    '$') tok_dollar ;;
+    *) word+=$c; inword=1 ;;
+  esac
+}
+
+tok_ampersand() {
+  if [ "$next" = '>' ] || [ "$prev" = '>' ] || [ "$prev" = '<' ]; then word+=$c; inword=1; return 0; fi
+  tok_flush; tok_sep
+}
+
+tok_dollar() {
+  if [ "$next" != '(' ]; then word+=$c; inword=1; return 0; fi
+  tok_flush; tok_sep; NORMA_TOK+=('$('); tok_sep; i=$((i + 1))
+}
+
+# tok_flush and tok_sep close the word and the segment.
+tok_flush() {
+  if [ "$inword" = 1 ]; then NORMA_TOK+=("$word"); fi
+  word=''; inword=0
+}
+
+tok_sep() {
+  local last=$(( ${#NORMA_TOK[@]} - 1 ))
+  if [ "$last" -ge 0 ] && [ "${NORMA_TOK[$last]}" != "$NORMA_SEP" ]; then NORMA_TOK+=("$NORMA_SEP"); fi
+}
+
+# The words of a segment that are not redirections go to NORMA_WORDS.
+drop_redirections() {
+  local word skip=0
+  NORMA_WORDS=()
+  for word in "$@"; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    if [[ $word =~ ^[0-9]*(\>\>?|\<)$ ]]; then skip=1; continue; fi
+    if [[ $word =~ ^[0-9]*[\<\>] ]] || [[ $word == '&>'* ]]; then continue; fi
+    NORMA_WORDS+=("$word")
+  done
+}
+
+join_repo_path() {
+  if [ -z "$1" ] || [[ $2 == /* ]]; then printf '%s' "$2"; else printf '%s/%s' "$1" "$2"; fi
+}
+
+# git_global_option: reads the git option at words[i] and moves i past it (uses the variables of commit_segment).
+git_global_option() {
+  case ${words[$i]} in
+    -C) NORMA_SEG_REPO=$(join_repo_path "$NORMA_SEG_REPO" "${words[$((i + 1))]:-}"); i=$((i + 2)) ;;
+    -c) i=$((i + 2)) ;;
+    --git-dir | --work-tree | --namespace | --exec-path | --config-env | --super-prefix) NORMA_SEG_PLAIN=0; i=$((i + 2)) ;;
+    --git-dir=* | --work-tree=* | --namespace=* | --exec-path=* | --config-env=* | --super-prefix=*) NORMA_SEG_PLAIN=0; i=$((i + 1)) ;;
+    *) i=$((i + 1)) ;;
+  esac
+}
+
+# commit_segment WORD...: sets NORMA_SEG_COMMIT (0 or 1), NORMA_SEG_PLAIN (0 or 1) and NORMA_SEG_REPO.
+commit_segment() {
+  local i=0 name words=("$@")
+  NORMA_SEG_COMMIT=0; NORMA_SEG_PLAIN=1; NORMA_SEG_REPO=''
+  while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do i=$((i + 1)); done
+  [ "$i" -lt "${#words[@]}" ] || return 0
+  name=${words[$i]##*/}; name=${name%.exe}
+  [ "$name" = git ] || return 0
+  i=$((i + 1))
+  while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} == -* ]]; do git_global_option; done
+  [ "${words[$i]:-}" = commit ] || return 0
+  NORMA_SEG_COMMIT=1
+  commit_options_plain "${words[@]:$((i + 1))}" || NORMA_SEG_PLAIN=0
+}
+
+# commit_options_plain OPTION...: fails when the commit takes more than the index.
+commit_options_plain() {
+  local opt skip=0
+  for opt in "$@"; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case $opt in
+      -- | --all | --include | --only | --interactive | --patch) return 1 ;;
+      --message | --file | --author | --date | --reuse-message | --reedit-message | --fixup | --squash | --template | --cleanup | --trailer | --pathspec-from-file) skip=1 ;;
+      --*) ;;
+      -?*) short_cluster "$opt" || return 1; skip=$NORMA_TAKES_NEXT ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# short_cluster -abc: fails for -a -i -o -p; sets NORMA_TAKES_NEXT when the cluster ends with an option that takes a value.
+short_cluster() {
+  local cluster=$1 i=1 ch
+  NORMA_TAKES_NEXT=0
+  while [ "$i" -lt "${#cluster}" ]; do
+    ch=${cluster:i:1}
+    case $ch in
+      a | i | o | p) return 1 ;;
+      S | u) return 0 ;;
+      m | F | C | c | t) if [ "$i" -eq $((${#cluster} - 1)) ]; then NORMA_TAKES_NEXT=1; fi; return 0 ;;
+    esac
+    i=$((i + 1))
+  done
+  return 0
+}
+
+# commit_form COMMAND: sets NORMA_IS_COMMIT, NORMA_IS_PLAIN and NORMA_REPO_PATH (each 0 or 1, or a path).
+commit_form() {
+  local tok current=() segments=0
+  NORMA_IS_COMMIT=0; NORMA_IS_PLAIN=0; NORMA_REPO_PATH=''
+  case $1 in *commit*) ;; *) return 0 ;; esac
+  shell_tokens "$1"
+  NORMA_SEGMENTS=()
+  for tok in "${NORMA_TOK[@]}" "$NORMA_SEP"; do
+    if [ "$tok" != "$NORMA_SEP" ]; then current+=("$tok"); continue; fi
+    [ "${#current[@]}" -gt 0 ] || continue
+    NORMA_SEGMENTS+=("$(printf '%s\x1f' "${current[@]}")")
+    current=()
+  done
+  analyse_segments
+}
+
+analyse_segments() {
+  local raw words w
+  for raw in "${NORMA_SEGMENTS[@]}"; do
+    words=()
+    while IFS= read -r -d $'\x1f' w; do words+=("$w"); done < <(printf '%s' "$raw")
+    drop_redirections "${words[@]}"
+    commit_segment "${NORMA_WORDS[@]}"
+    [ "$NORMA_SEG_COMMIT" = 1 ] || continue
+    NORMA_IS_COMMIT=1; NORMA_REPO_PATH=$NORMA_SEG_REPO
+    if [ "${#NORMA_SEGMENTS[@]}" -eq 1 ] && [ "$NORMA_SEG_PLAIN" = 1 ]; then NORMA_IS_PLAIN=1; else NORMA_IS_PLAIN=0; fi
+  done
+}

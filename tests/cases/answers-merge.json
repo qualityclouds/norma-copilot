@@ -1,0 +1,59 @@
+[
+  {
+    "name": "allow and allow",
+    "answers": [
+      [
+        "{}"
+      ],
+      [
+        "{}"
+      ]
+    ],
+    "final": "{}",
+    "progress": []
+  },
+  {
+    "name": "block and allow",
+    "answers": [
+      [
+        "{\"decision\":\"block\",\"reason\":\"A\"}"
+      ],
+      [
+        "{}"
+      ]
+    ],
+    "final": "{\"decision\":\"block\",\"reason\":\"A\"}",
+    "progress": []
+  },
+  {
+    "name": "block and block",
+    "answers": [
+      [
+        "{\"decision\":\"block\",\"reason\":\"A\"}"
+      ],
+      [
+        "{\"decision\":\"block\",\"reason\":\"B\"}"
+      ]
+    ],
+    "final": "{\"decision\":\"block\",\"reason\":\"A\\n\\nB\"}",
+    "progress": []
+  },
+  {
+    "name": "progress lines come first",
+    "answers": [
+      [
+        "{\"type\":\"progress\",\"message\":\"P1\"}",
+        "{}"
+      ],
+      [
+        "{\"type\":\"progress\",\"message\":\"P2\"}",
+        "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"R\"}"
+      ]
+    ],
+    "final": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"R\"}",
+    "progress": [
+      "{\"type\":\"progress\",\"message\":\"P1\"}",
+      "{\"type\":\"progress\",\"message\":\"P2\"}"
+    ]
+  }
+]

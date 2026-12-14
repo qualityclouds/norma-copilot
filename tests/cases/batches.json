@@ -1,0 +1,71 @@
+[
+  {
+    "name": "21 small files",
+    "sizes": [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
+    ],
+    "batches": [
+      20,
+      1
+    ]
+  },
+  {
+    "name": "3 files of 30 KB",
+    "sizes": [
+      30000,
+      30000,
+      30000
+    ],
+    "batches": [
+      2,
+      1
+    ]
+  },
+  {
+    "name": "one file of 70 KB goes alone",
+    "sizes": [
+      100,
+      70000,
+      100
+    ],
+    "batches": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "one file of 2 MB goes alone",
+    "sizes": [
+      2097152
+    ],
+    "batches": [
+      1
+    ]
+  },
+  {
+    "name": "no files",
+    "sizes": [],
+    "batches": []
+  }
+]
