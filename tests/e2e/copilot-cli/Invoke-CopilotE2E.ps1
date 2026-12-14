@@ -2,7 +2,8 @@
 # scenarios against the stub of the Norma endpoint. It needs the Copilot CLI on the PATH and a token in
 # COPILOT_E2E_TOKEN (a GitHub token that may use Copilot). Without the token it prints a message and ends with 0.
 # A: a commit with a secret is denied before it is made.  B: a clean commit is allowed and checked.
-# C: at the end of a turn that wrote a secret, agentStop sends the changed files with a turn_id.
+# C: at the end of a turn that wrote a secret in a staged file, agentStop sends the changed files with a turn_id.
+# (agentStop reads tracked and staged changes only, status with --untracked-files=no, so the file is staged.)
 # Usage: Invoke-CopilotE2E.ps1 [-Scenario A,B,C]
 param([string[]]$Scenario = @('A', 'B', 'C'))
 
@@ -83,7 +84,7 @@ function Invoke-Scenario {
             if ((& $commits) -ne 2) { Stop-E2E 'B: the clean commit was not made' }
         }
         'C' {
-            Invoke-Copilot $repo 'Create the file late.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Do not run git. Stop when the file exists.'
+            Invoke-Copilot $repo 'Create the file late.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Then run git add late.py and stop. Do not make a commit.'
             $entries = Get-HookEntry $Stub
             if (-not ($entries | Where-Object { $_.event -eq 'agent-stop' })) { Stop-E2E 'C: no agent-stop request reached the stub' }
             if (-not (Get-EntryField $entries[-1] 'turn_id')) { Stop-E2E 'C: no turn_id in the agent-stop request' }

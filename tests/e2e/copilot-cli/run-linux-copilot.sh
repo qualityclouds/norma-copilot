@@ -3,7 +3,8 @@
 # runs three scenarios against the stub of the Norma endpoint. It needs the Copilot CLI on the PATH and a token
 # in COPILOT_E2E_TOKEN (a GitHub token that may use Copilot). Without the token it prints a message and exits 0.
 # A: a commit with a secret is denied before it is made.  B: a clean commit is allowed and checked.
-# C: at the end of a turn that wrote a secret, agentStop sends the changed files with a turn_id.
+# C: at the end of a turn that wrote a secret in a staged file, agentStop sends the changed files with a turn_id.
+# (agentStop reads tracked and staged changes only, status with --untracked-files=no, so the file is staged.)
 # Usage: run-linux-copilot.sh [A|B|C ...]   (default: all)
 set -eu
 
@@ -95,7 +96,7 @@ scenario_b() {
 
 scenario_c() {
   new_repo C; login_with_stub
-  run_copilot 'Create the file late.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Do not run git. Stop when the file exists.'
+  run_copilot 'Create the file late.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Then run git add late.py and stop. Do not make a commit.'
   [[ $(hook_events) == *agent-stop* ]] || fail "C: no agent-stop request reached the stub"
   [ -n "$(last_field turn_id)" ] || fail "C: no turn_id in the agent-stop request"
   echo "C ok"
