@@ -46,8 +46,37 @@ jq_root() {
   [ "$(jq_root mcp.json '.mcpServers.norma | has("headers")')" = "false" ]
 }
 
-@test "hooks.json registers no hook" {
-  [ "$(jq -c . "$ROOT/com.github.copilot/hooks/hooks.json")" = '{"version":1,"hooks":{}}' ]
+@test "hooks.json registers the four camelCase events and no PascalCase one" {
+  [ "$(jq -c '.hooks | keys' "$ROOT/com.github.copilot/hooks/hooks.json")" = '["agentStop","preToolUse","sessionStart","userPromptSubmitted"]' ]
+  [ "$(jq '.version' "$ROOT/com.github.copilot/hooks/hooks.json")" = 1 ]
+  [ "$(jq '[.hooks | keys[] | select(test("^[A-Z]"))] | length' "$ROOT/com.github.copilot/hooks/hooks.json")" = 0 ]
+}
+
+@test "each hook has one command entry with timeoutSec 60" {
+  [ "$(jq '[.hooks[] | length] | unique' -c "$ROOT/com.github.copilot/hooks/hooks.json")" = '[1]' ]
+  [ "$(jq '[.hooks[][] | select(.type == "command" and .timeoutSec == 60)] | length' "$ROOT/com.github.copilot/hooks/hooks.json")" = 4 ]
+}
+
+@test "only preToolUse has a matcher, and it is the text of the spec" {
+  [ "$(jq -r '.hooks.preToolUse[0].matcher' "$ROOT/com.github.copilot/hooks/hooks.json")" = 'powershell|bash|.*-live_check|.*-register_applied_actions' ]
+  [ "$(jq '[.hooks[][] | select(has("matcher"))] | length' "$ROOT/com.github.copilot/hooks/hooks.json")" = 1 ]
+}
+
+@test "the bash command uses COPILOT_PLUGIN_ROOT and the event name" {
+  for event in sessionStart userPromptSubmitted agentStop preToolUse; do
+    [ "$(jq -r ".hooks.$event[0].bash" "$ROOT/com.github.copilot/hooks/hooks.json")" = "bash \"\$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" $event" ]
+  done
+}
+
+@test "the powershell command is the inline wrapper of the spec (D14b) for each event" {
+  for event in sessionStart userPromptSubmitted agentStop preToolUse; do
+    expected='powershell -NoProfile -ExecutionPolicy Bypass -Command "try { & \"$env:COPILOT_PLUGIN_ROOT\scripts\norma-hook.ps1\" '"$event"' } catch [System.Management.Automation.PSSecurityException] { '"'"'{\"type\":\"progress\",\"message\":\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\"}'"'"'; '"'"'{}'"'"' }; exit 0"'
+    [ "$(jq -r ".hooks.$event[0].powershell" "$ROOT/com.github.copilot/hooks/hooks.json")" = "$expected" ]
+  done
+}
+
+@test "the scripts never bypass the policy: no encoded command, no Invoke-Expression, no Set-ExecutionPolicy" {
+  ! grep -rEn 'EncodedCommand|Invoke-Expression|Set-ExecutionPolicy|\biex\b' "$ROOT/scripts"
 }
 
 @test "marketplace names the catalog and installs the plugin from a release tag" {
