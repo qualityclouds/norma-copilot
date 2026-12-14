@@ -1,0 +1,12 @@
+[
+  { "name": ".env", "path": ".env", "mode": "100644", "content": "A=1", "sent": false },
+  { "name": ".env.local", "path": ".env.local", "mode": "100644", "content": "A=1", "sent": false },
+  { "name": "README.md", "path": "README.md", "mode": "100644", "content": "# x", "sent": false },
+  { "name": "requirements.txt", "path": "requirements.txt", "mode": "100644", "content": "flask", "sent": true },
+  { "name": "notes.txt", "path": "notes.txt", "mode": "100644", "content": "n", "sent": false },
+  { "name": "logo.png with a NUL byte", "path": "logo.png", "mode": "100644", "content": "a\u0000b", "sent": false },
+  { "name": "source file", "path": "src/app.py", "mode": "100644", "content": "print(1)", "sent": true },
+  { "name": "executable file", "path": "run.sh", "mode": "100755", "content": "echo", "sent": true },
+  { "name": "symlink", "path": "link.py", "mode": "120000", "content": "app.py", "sent": false },
+  { "name": "submodule", "path": "sub", "mode": "160000", "content": "", "sent": false }
+]

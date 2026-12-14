@@ -35,3 +35,15 @@ Describe 'Select-NormaSentFile' {
         Test-NormaBinary ([byte[]](97, 98)) | Should -BeFalse
     }
 }
+
+Describe 'Select-NormaSentFile with the shared file-selection cases' {
+    It 'keeps exactly the files that the cases mark as sent' {
+        $cases = Get-Content -Raw -LiteralPath (Join-Path $Root 'tests\cases\file-selection.json') | ConvertFrom-Json
+        foreach ($case in $cases) {
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$case.content)
+            $file = @{ Path = $case.path; Mode = $case.mode }
+            $kept = @(Select-NormaSentFile @($file)).Count -eq 1 -and -not (Test-NormaBinary $bytes)
+            $kept | Should -Be ([bool]$case.sent) -Because $case.name
+        }
+    }
+}

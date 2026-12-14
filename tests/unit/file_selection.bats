@@ -32,3 +32,23 @@ setup() {
     [ "${got# }" = "$want" ]
   done < <(jq -c '.[]' "$ROOT/tests/cases/batches.json")
 }
+
+@test "select_files keeps exactly the files that file-selection.json marks as sent" {
+  local row repo i
+  # shellcheck source=../../scripts/lib/git.sh
+  . "$ROOT/scripts/lib/git.sh"
+  NORMA_TMP="$BATS_TEST_TMPDIR/tmp"; mkdir -p "$NORMA_TMP"
+  repo="$BATS_TEST_TMPDIR/repo"; git init -q "$repo"
+  i=0
+  while IFS= read -r row; do
+    i=$((i + 1))
+    path=$(jq -r .path <<< "$row")
+    mkdir -p "$repo/$(dirname "$path")"
+    jq -j .content <<< "$row" > "$repo/$path"
+    FILE_PATH=("$path"); FILE_OLD=(''); FILE_MODE=("$(jq -r .mode <<< "$row")")
+    select_files "$repo" disk
+    got=0; [ "${#SEND_PATH[@]}" -eq 1 ] && got=1
+    want=0; [ "$(jq -r .sent <<< "$row")" = true ] && want=1
+    [ "$got" = "$want" ] || { echo "case $(jq -r .name <<< "$row")"; false; }
+  done < <(jq -c '.[]' "$ROOT/tests/cases/file-selection.json")
+}

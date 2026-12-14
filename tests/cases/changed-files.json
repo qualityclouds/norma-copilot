@@ -1,0 +1,8 @@
+[
+  { "name": "dirty before the turn and unchanged", "snapshot": { "a.py": "h1" }, "dirty": [{ "path": "a.py" }], "hashes": { "a.py": "h1" }, "changed": [] },
+  { "name": "dirty before the turn and changed", "snapshot": { "a.py": "h1" }, "dirty": [{ "path": "a.py" }], "hashes": { "a.py": "h2" }, "changed": ["a.py"] },
+  { "name": "new file", "snapshot": { "a.py": "h1" }, "dirty": [{ "path": "a.py" }, { "path": "b.py" }], "hashes": { "a.py": "h1", "b.py": "h3" }, "changed": ["b.py"] },
+  { "name": "untracked file", "snapshot": {}, "dirty": [{ "path": "u.py" }], "hashes": { "u.py": "h4" }, "changed": ["u.py"] },
+  { "name": "rename", "snapshot": { "old.py": "h5" }, "dirty": [{ "path": "new.py", "oldPath": "old.py" }], "hashes": { "new.py": "h5" }, "changed": ["new.py"] },
+  { "name": "no snapshot", "snapshot": null, "dirty": [{ "path": "a.py" }, { "path": "b.py" }], "hashes": { "a.py": "h1", "b.py": "h3" }, "changed": ["a.py", "b.py"] }
+]
