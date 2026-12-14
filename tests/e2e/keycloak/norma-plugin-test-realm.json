@@ -10,7 +10,15 @@
     {
       "name": "livecheck-plugin",
       "protocol": "openid-connect",
-      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "livecheck-plugin-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "livecheck-plugin-api", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
     }
   ],
   "clients": [

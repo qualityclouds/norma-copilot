@@ -109,6 +109,15 @@ login() {
   [ "$(pair_get access "$after")" != expired ]
 }
 
+@test "dev-device-flow.sh runs the real hook, checks the claims and the rotation, and logs out with 204 (against the local realm)" {
+  printf 'plugin-test-password\n' > "$BATS_TEST_TMPDIR/pw"
+  chmod 600 "$BATS_TEST_TMPDIR/pw"
+  NORMA_DEV_ISSUER=$ISSUER NORMA_DEV_USER=plugin-test-user NORMA_DEV_PASSWORD_FILE="$BATS_TEST_TMPDIR/pw" run bash "$ROOT/tests/e2e/keycloak/dev-device-flow.sh"
+  [ "$status" -eq 0 ]
+  [[ $output == *'logout 204'* ]]
+  [[ $output == *'dev-device-flow: ok'* ]]
+}
+
 @test "the ai-dev realm publishes a device authorization endpoint (read-only, needs NORMA_E2E_AI_DEV=1)" {
   [ -n "${NORMA_E2E_AI_DEV:-}" ] || skip "set NORMA_E2E_AI_DEV=1 to read the discovery document of ai-dev"
   doc=$(curl -sf --max-time 15 https://identity.qualityclouds.com/realms/ai-dev/.well-known/openid-configuration)

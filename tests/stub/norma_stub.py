@@ -84,10 +84,14 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send(404, "{}")
 
+    def accepts(self, token):
+        """A token the stub issued, or any non-empty token when the config has accept_any_token (a real Keycloak issued it)."""
+        with LOCK:
+            return token in STATE["valid_access"] or bool(token and STATE["config"].get("accept_any_token"))
+
     def status(self):
         token = (self.headers.get("Authorization") or "").replace("Bearer ", "")
-        with LOCK:
-            valid = token in STATE["valid_access"]
+        valid = self.accepts(token)
         self.record("status", token=token)
         if STATE["config"].get("status_mode") == "500":
             return self.send(500, "boom")
@@ -176,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
                     content_type=self.headers.get("Content-Type", ""), raw=base64.b64encode(body).decode())
         with LOCK:
             config = dict(STATE["config"])
-            valid = token in STATE["valid_access"]
+        valid = self.accepts(token)
         self.answer(event, config, valid, files)
 
     def answer(self, event, config, valid, files):
