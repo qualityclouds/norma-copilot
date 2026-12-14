@@ -42,7 +42,7 @@ setup() {
 
 @test "ci.yml can test a given ref and keeps its artifact names apart" {
   grep -q '^      ref:' "$CI"
-  [ "$(grep -c 'ref: \${{ inputs.ref }}' "$CI")" -eq 6 ]
+  [ "$(grep -c 'ref: \${{ inputs.ref }}' "$CI")" -eq 9 ]
   grep -q "name: ci-pins\${{ inputs.ref && '-signed' || '' }}" "$CI"
   grep -q "log-artifact: plugin-gates-log\${{ inputs.ref && '-signed' || '' }}" "$CI"
 }

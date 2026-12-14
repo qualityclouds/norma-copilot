@@ -53,3 +53,22 @@ needs_json() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"NEEDS_JSON is not set"* ]]
 }
+
+@test "fails when the integration or keycloak-e2e job did not succeed" {
+  for job in integration keycloak-e2e; do
+    NEEDS_JSON="{\"plugin-gates\":{\"result\":\"success\"},\"$job\":{\"result\":\"failure\"}}" run bash "$SCRIPT"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"a job ended with: failure ($job)"* ]]
+  done
+}
+
+@test "passes when the integration and keycloak-e2e jobs succeeded" {
+  NEEDS_JSON='{"plugin-gates":{"result":"success"},"integration":{"result":"success"},"keycloak-e2e":{"result":"success"}}' run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+}
+
+@test "the override does not excuse a skipped integration job" {
+  NEEDS_JSON='{"plugin-gates":{"result":"skipped"},"integration":{"result":"skipped"}}' SKIP_PLUGIN_GATES=true run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"(integration)"* ]]
+}

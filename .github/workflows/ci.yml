@@ -5,6 +5,7 @@ name: ci
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
   workflow_call:
@@ -129,7 +130,8 @@ jobs:
       - name: Pester
         run: |
           Import-Module Pester -RequiredVersion 6.3.0
-          Invoke-Pester -Path tests -CI
+          # Unit and ci tests only. The integration and e2e tests have their own jobs.
+          Invoke-Pester -Path tests/unit, tests/ci -CI
 
   shellcheck:
     name: shellcheck
@@ -169,15 +171,155 @@ jobs:
           ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
           echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
       - name: Run bats
+        env:
+          # The real Keychain round trip of credential_store.bats runs on macOS only.
+          NORMA_TEST_KEYCHAIN: ${{ runner.os == 'macOS' && '1' || '' }}
         run: |
           export PATH="$RUNNER_TEMP/bats/bin:$PATH"
           bash --version | head -1
-          bats -r tests
+          # Unit and ci tests only. The integration and e2e tests have their own jobs.
+          bats -r tests/unit tests/ci
+
+  integration:
+    name: integration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        if: runner.os != 'Windows'
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Use a temporary keychain on macOS
+        if: runner.os == 'macOS'
+        run: |
+          keychain="$RUNNER_TEMP/integration.keychain-db"
+          security create-keychain -p test "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p test "$keychain"
+          security default-keychain -s "$keychain"
+          security list-keychains -d user -s "$keychain"
+      - name: Run the integration tests with bats
+        if: runner.os != 'Windows'
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bash --version | head -1
+          bats -r tests/integration
+      - name: Install Pester
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: Run the integration tests with Pester
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/integration -ExcludeTagFilter RequiresAdmin -CI
+      - name: Run the machine policy test (the runner is an administrator)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/integration -TagFilter RequiresAdmin -CI
+
+  keycloak-e2e:
+    name: keycloak-e2e
+    runs-on: ubuntu-latest
+    env:
+      NORMA_E2E_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Start Keycloak 26.4.7 with the test realm
+        run: |
+          docker compose -f tests/e2e/keycloak/compose.yml up -d
+          bash tests/e2e/keycloak/wait-for-keycloak.sh
+      - name: Run the device flow tests with bats
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bats tests/e2e/keycloak
+      - name: Run the device flow tests with Pester on PowerShell 7
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/e2e/keycloak -CI
+      - name: Keycloak log
+        if: failure()
+        run: docker compose -f tests/e2e/keycloak/compose.yml logs --no-color keycloak | tail -n 100
+      - name: Stop Keycloak
+        if: always()
+        run: docker compose -f tests/e2e/keycloak/compose.yml down -v
+
+  copilot-e2e:
+    # Real Copilot CLI with scenarios A, B and C. It runs by hand (workflow_dispatch) and never blocks ci-ok:
+    # it needs the secret COPILOT_E2E_TOKEN (a GitHub token that may use Copilot) and the model answers are not deterministic.
+    name: copilot-e2e (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    env:
+      COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        shell: bash
+        run: |
+          npm i -g "@github/copilot@$CLI_VERSION"
+          echo "copilot cli version: $(copilot --version | head -1)"
+        env:
+          CLI_VERSION: ${{ inputs.copilot-cli-version || 'latest' }}
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Scenarios A, B and C on macOS and Linux
+        if: runner.os != 'Windows'
+        run: bash tests/e2e/copilot-cli/run-linux-copilot.sh A B C
+      - name: Scenarios A, B and C on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tests/e2e/copilot-cli/Invoke-CopilotE2E.ps1 -Scenario A, B, C
 
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats]
+    needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats, integration, keycloak-e2e]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
