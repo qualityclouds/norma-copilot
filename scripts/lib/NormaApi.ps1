@@ -113,24 +113,32 @@ function Get-NormaStatusToken {
     return $locked.Token
 }
 
+# Asks the status endpoint once; the answer is the status code and the text, or $null when the call fails.
+function Invoke-NormaStatusRequest {
+    param($Config, $Token, $Limit)
+    try {
+        $client = Get-NormaHttpClient $Limit
+        $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, ($Config.ApiBase + '/api/v1/plugin/copilot/status'))
+        $request.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $Token)
+        $response = $client.SendAsync($request).Result
+        $body = $response.Content.ReadAsStringAsync().Result
+        $client.Dispose()
+        return @{ Code = [int]$response.StatusCode; Body = $body }
+    } catch {
+        return $null
+    }
+}
+
 function Get-NormaServerLine {
     param($Config)
     $token = Get-NormaStatusToken $Config
     if (-not $token) { return 'Norma server: not asked (not logged in)' }
     $limit = [math]::Min(10, (Get-NormaSecondsLeft))
     if ($limit -le 0) { return 'Norma server: not available' }
-    try {
-        $client = Get-NormaHttpClient $limit
-        $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, ($Config.ApiBase + '/api/v1/plugin/copilot/status'))
-        $request.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $token)
-        $response = $client.SendAsync($request).Result
-        $body = $response.Content.ReadAsStringAsync().Result
-        $client.Dispose()
-    } catch {
-        return 'Norma server: not available'
-    }
-    $text = ($body -replace '[\r\n]', '').Trim()
-    if ([int]$response.StatusCode -eq 200) { return 'Norma server: ' + $text.Substring(0, [math]::Min(300, $text.Length)) }
-    if ([int]$response.StatusCode -eq 401) { return 'Norma server: the login is not valid (the next check starts the login again)' }
+    $answer = Invoke-NormaStatusRequest $Config $token $limit
+    if (-not $answer) { return 'Norma server: not available' }
+    $text = ($answer.Body -replace '[\r\n]', '').Trim()
+    if ($answer.Code -eq 200) { return 'Norma server: ' + $text.Substring(0, [math]::Min(300, $text.Length)) }
+    if ($answer.Code -eq 401) { return 'Norma server: the login is not valid (the next check starts the login again)' }
     return 'Norma server: not available'
 }
