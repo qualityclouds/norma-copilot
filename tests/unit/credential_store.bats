@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Unit tests of credential_store.sh: the file with mode 600, and the Keychain commands with the secret off the command line.
+bats_require_minimum_version 1.5.0
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -45,7 +46,7 @@ SCRIPT
   uname() { printf 'Darwin\n'; }
   [ "$(secret_backend)" = keychain ]
   save_credential https://issuer.example 'access=SECRET-VALUE;refresh=R'
-  ! grep -q 'SECRET-VALUE' "$BATS_TEST_TMPDIR/argv"
+  run ! grep -q 'SECRET-VALUE' "$BATS_TEST_TMPDIR/argv"
   grep -q 'SECRET-VALUE' "$BATS_TEST_TMPDIR/stdin"
   grep -q '^-i$' "$BATS_TEST_TMPDIR/argv"
 }

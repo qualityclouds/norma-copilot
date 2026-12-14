@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Unit tests of hook_input.sh with the hook input fixtures of Copilot CLI (camelCase) and VS Code (snake_case).
+bats_require_minimum_version 1.5.0
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -46,6 +47,6 @@ setup() {
 @test "is_refused_tool matches the Norma MCP tools by their suffix only" {
   is_refused_tool norma-live_check
   is_refused_tool x-register_applied_actions
-  ! is_refused_tool bash
-  ! is_refused_tool ''
+  run ! is_refused_tool bash
+  run ! is_refused_tool ''
 }

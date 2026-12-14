@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Unit tests of turn_state.sh with tests/cases/changed-files.json.
+bats_require_minimum_version 1.5.0
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -48,7 +49,7 @@ worktree_hashes() {
   folder=$(session_folder s-block)
   save_block_reason "$folder" 'Norma found  a secret.'
   is_block_continuation "$folder" 'Norma found a secret.'
-  ! is_block_continuation "$folder" 'another prompt'
+  run ! is_block_continuation "$folder" 'another prompt'
 }
 
 @test "the state is in the folder of the credential when COPILOT_PLUGIN_DATA is not set" {

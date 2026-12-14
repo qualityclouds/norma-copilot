@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # Unit tests of device_flow.sh with answers of the old shape (no verification_uri_complete, no refresh_token).
+bats_require_minimum_version 1.5.0
 
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -40,7 +41,7 @@ setup() {
 @test "no device code is made when Keycloak does not answer 200" {
   TOKEN_STATUS=500
   TOKEN_BODY=boom
-  ! request_device_code
+  run ! request_device_code
   [ -z "$(read_device_state "$NORMA_ISSUER")" ]
 }
 
