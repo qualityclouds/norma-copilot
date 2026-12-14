@@ -241,6 +241,19 @@ jobs:
         run: |
           Get-ChildItem -Path $env:TEMP -Recurse -Filter last-error.txt -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Host $_.FullName; Get-Content -LiteralPath $_.FullName }
+      - name: Run the hook by hand to see why it answers an empty object
+        if: runner.os == 'Windows' && failure()
+        shell: powershell
+        run: |
+          $data = Join-Path $env:TEMP 'norma-diag'
+          $env:COPILOT_PLUGIN_DATA = Join-Path $data 'plugin-data'
+          $env:LOCALAPPDATA = $data
+          $json = '{"sessionId":"s1","cwd":"C:\\","toolName":"norma-live_check","toolArgs":{}}'
+          $json | & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/norma-hook.ps1 preToolUse
+          Write-Host "exit $LASTEXITCODE"
+          Get-ChildItem -Path $data -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName; if (-not $_.PSIsContainer) { Get-Content -LiteralPath $_.FullName } }
+          Write-Host (Get-Command git -All | Out-String)
+          $PSVersionTable.PSVersion.ToString()
       - name: Run the machine policy test (the runner is an administrator)
         if: runner.os == 'Windows'
         shell: powershell
