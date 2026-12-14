@@ -92,7 +92,7 @@ handle_pre_tool_use() {
   command=$(hook_tool_command "$NORMA_INPUT")
   commit_form "$command"
   if [ "$NORMA_IS_COMMIT" != 1 ]; then printf '{}\n'; return 0; fi
-  if [ "$(read_when_unchecked)" = refuse ]; then format_deny 'Norma could not check this commit. Your organization requires a live check before each commit.' > "$NORMA_TMP/crash"; fi
+  if [ "$(read_when_unchecked)" = refuse ]; then format_deny $'Norma could not check this commit.\nYour organization requires a live check before each commit.' > "$NORMA_TMP/crash"; fi
   if [ "$NORMA_IS_PLAIN" != 1 ]; then format_deny "$NORMA_SPLIT_COMMIT_TEXT"; return 0; fi
   check_commit "$NORMA_REPO_PATH"
 }
@@ -112,7 +112,7 @@ check_commit() {
 unchecked_answer() {
   format_progress "$1"
   if [ "$NORMA_EVENT" = preToolUse ] && [ "$(read_when_unchecked)" = refuse ]; then
-    format_deny "$1 Your organization requires a live check before each commit."
+    format_deny "$1"$'\n'"Your organization requires a live check before each commit."
   else
     printf '{}\n'
   fi
@@ -128,18 +128,18 @@ run_check() {
   send_all
   case $NORMA_RESULT in
     unauthorized) clear_credential "$NORMA_ISSUER"; get_access_token; token_failure ;;
-    unavailable) unchecked_answer "Norma is not available. ${#SEND_PATH[@]} files are not checked." ;;
+    unavailable) unchecked_answer "$(unavailable_text "${#SEND_PATH[@]}")" ;;
     *) finish_check ;;
   esac
 }
 
 token_failure() {
-  if [ -n "$NORMA_NOT_CHECKED" ]; then unchecked_answer "$NORMA_NOT_CHECKED"; else unchecked_answer "Norma is not available. ${#SEND_PATH[@]} files are not checked."; fi
+  if [ -n "$NORMA_NOT_CHECKED" ]; then unchecked_answer "$NORMA_NOT_CHECKED"; else unchecked_answer "$(unavailable_text "${#SEND_PATH[@]}")"; fi
 }
 
 finish_check() {
   [ -z "$NORMA_HEADER_WHEN" ] || save_when_unchecked "$NORMA_HEADER_WHEN"
-  format_progress "Norma: checked ${#SEND_PATH[@]} files."
+  format_progress "checking $(files_text "${#SEND_PATH[@]}")..."
   merge_answers "${NORMA_ANSWER_FILES[@]}"
 }
 

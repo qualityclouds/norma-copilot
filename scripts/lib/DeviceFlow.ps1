@@ -13,7 +13,7 @@ function ConvertFrom-NormaTokenBody {
 
 function Get-NormaLoginMessage {
     param($State)
-    return 'Norma: log in to check the code of GitHub Copilot. Your browser opens the Norma login. If it does not open, go to ' + $State.verification_uri + ' and type the code ' + $State.user_code + '.'
+    return 'log in to check the code of GitHub Copilot. Your browser opens the Norma login. If it does not open, go to ' + $State.verification_uri + ' and type the code ' + $State.user_code + '.'
 }
 
 function Open-NormaBrowser {

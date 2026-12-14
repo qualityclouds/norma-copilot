@@ -11,7 +11,17 @@ json_escape() {
   printf '%s' "$s"
 }
 
-format_progress() { printf '{"type":"progress","message":"%s"}\n' "$(json_escape "$1")"; }
+# The progress lines of the script have the same Norma: prefix as the ones of the server (D5).
+format_progress() { printf '{"type":"progress","message":"Norma: %s"}\n' "$(json_escape "$1")"; }
+
+# files_text COUNT: 1 file, 3 files. unavailable_text COUNT: the same words as the server (F-52).
+files_text() { if [ "$1" = 1 ]; then printf '1 file'; else printf '%s files' "$1"; fi; }
+unavailable_text() {
+  local verb=are
+  [ "$1" != 1 ] || verb=is
+  printf 'Norma is not available. %s %s not checked.' "$(files_text "$1")" "$verb"
+}
+
 format_block() { printf '{"decision":"block","reason":"%s"}\n' "$(json_escape "$1")"; }
 format_deny() { printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$(json_escape "$1")"; }
 

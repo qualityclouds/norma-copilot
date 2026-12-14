@@ -46,7 +46,9 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
 }
 
 @test "an agent commit that is compound or takes the worktree is denied with no network call" {
-  for cmd in 'git add . && git commit -m x' 'git commit -am x' 'cd sub && git commit -m x' 'git commit -m x -- app.py'; do
+  for cmd in 'git add . && git commit -m x' 'git commit -am x' 'cd sub && git commit -m x' 'git commit -m x -- app.py' \
+    'git commit --pathspec-from-file=list.txt -m x' 'git commit --pathspec-from-file list.txt -m x' 'git commit --pathspec-fro=list.txt -m x' \
+    'GIT_INDEX_FILE=/tmp/i git commit -m x' 'env git commit -m x' "bash -c 'git commit -am x'"; do
     run_hook preToolUse "$(commit_input "$cmd")"
     [ "$status" -eq 0 ]
     [[ $output == *'"permissionDecision":"deny"'*'as its own command'* ]]
@@ -88,6 +90,7 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   [ "$(jq -r '.files[0].path' <<< "$entry" | base64 -d)" = 'app.py' ]
   [ "$(jq -r '.fields[] | select(.[0] == "tool_call_id") | .[1]' <<< "$entry")" = call-1 ]
   [ "$(jq -r '.fields[] | select(.[0] == "remote_url") | .[1]' <<< "$entry")" = 'https://github.com/acme/demo.git' ]
+  [ "$(jq -r '.fields[] | select(.[0] == "client") | .[1]' <<< "$entry")" = unknown ]
 }
 
 @test "the deny of the server is passed through unchanged" {
@@ -187,7 +190,7 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   for mode in 500 html; do
     stub_control config "{\"mode\":\"$mode\"}"
     run_hook preToolUse "$(commit_input)"
-    [[ $output == *'Norma is not available. 1 files are not checked.'* ]]
+    [[ $output == *'Norma: Norma is not available. 1 file is not checked.'* ]]
     [ "$(final_line)" = '{}' ]
   done
 }
@@ -302,7 +305,7 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   elapsed=$(($(date +%s) - start))
   [ "$elapsed" -ge 40 ]
   [ "$elapsed" -le 55 ]
-  [[ $output == *'Norma is not available. 1 files are not checked.'* ]]
+  [[ $output == *'Norma: Norma is not available. 1 file is not checked.'* ]]
   [ "$(final_line)" = '{}' ]
 }
 
@@ -332,4 +335,28 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   [ "$status" -eq 0 ]
   [[ $(final_line) == *'"permissionDecision":"deny"'*'Your organization requires a live check before each commit.'* ]]
   [ "$(printf '%s\n' "$output" | grep -c '^{"permissionDecision"')" = 1 ]
+}
+
+@test "the progress line says Norma: checking N files... with the singular for one file (F-56)" {
+  stage_change 'print(2)'
+  device_login "$REPO"
+  run_hook preToolUse "$(commit_input)"
+  [[ $output == *'{"type":"progress","message":"Norma: checking 1 file..."}'* ]]
+  stage_change 'x = 1' b.py
+  stage_change 'x = 2' c.py
+  run_hook preToolUse "$(commit_input)"
+  [[ $output == *'{"type":"progress","message":"Norma: checking 3 files..."}'* ]]
+}
+
+@test "not available says 3 files are not checked, and the refuse text starts on a new line like the server" {
+  stage_change 'print(2)'
+  stage_change 'x = 1' b.py
+  stage_change 'x = 2' c.py
+  device_login "$REPO"
+  stub_control config '{"when_unchecked":"refuse"}'
+  run_hook preToolUse "$(commit_input)"
+  stub_control config '{"mode":"500"}'
+  run_hook preToolUse "$(commit_input)"
+  [[ $output == *'{"type":"progress","message":"Norma: Norma is not available. 3 files are not checked."}'* ]]
+  [[ $(final_line) == *'3 files are not checked.\nYour organization requires a live check before each commit."}' ]]
 }

@@ -19,9 +19,23 @@ function ConvertTo-NormaJsonText {
     return $builder.ToString()
 }
 
+# The progress lines of the script have the same Norma: prefix as the ones of the server (D5).
 function Format-NormaProgress {
     param([string]$Message)
-    return '{"type":"progress","message":"' + (ConvertTo-NormaJsonText $Message) + '"}'
+    return '{"type":"progress","message":"Norma: ' + (ConvertTo-NormaJsonText $Message) + '"}'
+}
+
+# 1 file, 3 files; and the same words as the server for not available (F-52).
+function Get-NormaFilesText {
+    param([int]$Count)
+    if ($Count -eq 1) { return '1 file' }
+    return ($Count.ToString() + ' files')
+}
+
+function Get-NormaUnavailableText {
+    param([int]$Count)
+    $verb = if ($Count -eq 1) { 'is' } else { 'are' }
+    return ('Norma is not available. ' + (Get-NormaFilesText $Count) + ' ' + $verb + ' not checked.')
 }
 
 function Format-NormaBlock {

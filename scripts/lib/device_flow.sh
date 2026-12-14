@@ -35,7 +35,7 @@ token_post() {
 }
 
 login_message() {
-  printf 'Norma: log in to check the code of GitHub Copilot. Your browser opens the Norma login. If it does not open, go to %s and type the code %s.' "$(pair_get uri "$1")" "$(pair_get code "$1")"
+  printf 'log in to check the code of GitHub Copilot. Your browser opens the Norma login. If it does not open, go to %s and type the code %s.' "$(pair_get uri "$1")" "$(pair_get code "$1")"
 }
 
 # open_browser URL: only a URL with the origin of the issuer is opened.

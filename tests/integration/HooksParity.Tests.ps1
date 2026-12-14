@@ -145,7 +145,25 @@ Describe 'norma-hook.ps1 parity with the bash hook' -Tag 'Integration' {
         $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
         $result.Seconds | Should -BeGreaterThan 40
         $result.Seconds | Should -BeLessThan 55
-        ($result.Output -join "`n") | Should -BeLike '*Norma is not available. 1 files are not checked.*'
+        ($result.Output -join "`n") | Should -BeLike '*Norma: Norma is not available. 1 file is not checked.*'
         $result.Output[-1] | Should -BeExactly '{}'
+    }
+
+    It 'prints the same progress lines and refuse text as the bash hook (F-56, F-52)' {
+        Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(2)'
+        Invoke-TestGit $Repo @('add', 'app.py')
+        Invoke-DeviceLogin
+        $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
+        $result.Output[0] | Should -BeExactly '{"type":"progress","message":"Norma: checking 1 file..."}'
+        foreach ($name in 'b.py', 'c.py') {
+            Set-Content -LiteralPath (Join-Path $Repo $name) -Value 'x = 1'
+            Invoke-TestGit $Repo @('add', $name)
+        }
+        Invoke-StubControl $Stub '/_stub/config' @{ when_unchecked = 'refuse' }
+        [void](Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data)
+        Invoke-StubControl $Stub '/_stub/config' @{ mode = '500' }
+        $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
+        $result.Output[0] | Should -BeExactly '{"type":"progress","message":"Norma: Norma is not available. 3 files are not checked."}'
+        $result.Output[-1] | Should -BeExactly '{"permissionDecision":"deny","permissionDecisionReason":"Norma is not available. 3 files are not checked.\nYour organization requires a live check before each commit."}'
     }
 }

@@ -23,7 +23,7 @@ function Get-NormaHookField {
 function Resolve-NormaTokenFailure {
     param($Context, $Access, [int]$FileCount)
     if ($Access.NotChecked) { return (Resolve-NormaUnchecked $Context $Access.Message) }
-    return (Resolve-NormaUnchecked $Context ('Norma is not available. ' + $FileCount + ' files are not checked.'))
+    return (Resolve-NormaUnchecked $Context (Get-NormaUnavailableText $FileCount))
 }
 
 function Invoke-NormaCheck {
@@ -45,9 +45,9 @@ function Resolve-NormaResult {
         Clear-NormaCredential $Context.Config.Issuer
         return (Resolve-NormaTokenFailure -Context $Context -Access (Get-NormaAccessToken $Context.Config) -FileCount $FileCount)
     }
-    if ($Result.Status -ne 'Ok') { return (Resolve-NormaUnchecked $Context ('Norma is not available. ' + $FileCount + ' files are not checked.')) }
+    if ($Result.Status -ne 'Ok') { return (Resolve-NormaUnchecked $Context (Get-NormaUnavailableText $FileCount)) }
     if ($Result.WhenUnchecked) { Save-NormaWhenUnchecked $Result.WhenUnchecked }
-    $lines = @((Format-NormaProgress ('Norma: checked ' + $FileCount + ' files.')))
+    $lines = @((Format-NormaProgress ('checking ' + (Get-NormaFilesText $FileCount) + '...')))
     return $lines + @(Merge-NormaAnswer $Result.Answers)
 }
 

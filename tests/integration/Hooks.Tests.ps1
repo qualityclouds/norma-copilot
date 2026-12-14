@@ -54,7 +54,7 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
     }
 
     It 'denies a compound commit and a commit with -a with no network call' {
-        foreach ($command in 'git add . && git commit -m x', 'git commit -am x') {
+        foreach ($command in 'git add . && git commit -m x', 'git commit -am x', 'git commit --pathspec-from-file=list.txt -m x', 'git commit --pathspec-from-file list.txt -m x', 'git commit --pathspec-fro=list.txt -m x', 'GIT_INDEX_FILE=/tmp/i git commit -m x', 'cmd /c git commit -am x', 'Start-Process git -ArgumentList "commit -am x"') {
             $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo $command) $Data
             $result.Output[0] | Should -BeLike '*"permissionDecision":"deny"*as its own command*'
         }
@@ -74,6 +74,7 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
         $entry = (Get-HookLog)[0]
         $script:Utf8.GetString([Convert]::FromBase64String(@($entry.files)[0].new)) | Should -BeLike '*NORMA_TEST_SECRET*'
         $script:Utf8.GetString([Convert]::FromBase64String(@($entry.files)[0].base)) | Should -BeLike 'print(1)*'
+        (@($entry.fields | Where-Object { $_[0] -eq 'client' }))[0][1] | Should -BeExactly 'unknown'
     }
 
     It 'sends a path and a content with non-ASCII characters as UTF-8 bytes' {
@@ -96,7 +97,7 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
         [void](Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data)
         Invoke-StubControl $Stub '/_stub/config' @{ mode = '500' }
         $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
-        $result.Output[0] | Should -BeLike '*Norma is not available. 1 files are not checked.*'
+        $result.Output[0] | Should -BeLike '*Norma: Norma is not available. 1 file is not checked.*'
         $result.Output[-1] | Should -BeLike '*"permissionDecision":"deny"*Your organization requires a live check before each commit.*'
     }
 

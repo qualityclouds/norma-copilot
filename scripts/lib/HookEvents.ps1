@@ -97,7 +97,7 @@ function Invoke-NormaPreToolUse {
     if ($toolName -ne 'powershell' -and $toolName -ne 'bash') { return @('{}') }
     $form = Get-NormaCommitForm (Get-NormaToolCommand $Context.Input)
     if (-not $form.IsCommit) { return @('{}') }
-    $script:NormaCrashAnswer = if ((Read-NormaWhenUnchecked) -eq 'refuse') { Format-NormaDeny 'Norma could not check this commit. Your organization requires a live check before each commit.' } else { $null }
+    $script:NormaCrashAnswer = if ((Read-NormaWhenUnchecked) -eq 'refuse') { Format-NormaDeny "Norma could not check this commit.`nYour organization requires a live check before each commit." } else { $null }
     if (-not $form.IsPlain) { return @((Format-NormaDeny $script:NormaSplitCommitText)) }
     return (Invoke-NormaCommitCheck $Context $form)
 }
@@ -119,7 +119,7 @@ function Resolve-NormaUnchecked {
     param($Context, [string]$Message)
     $lines = @((Format-NormaProgress $Message))
     if ($Context.HookEvent -eq 'preToolUse' -and (Read-NormaWhenUnchecked) -eq 'refuse') {
-        return $lines + (Format-NormaDeny ($Message + ' Your organization requires a live check before each commit.'))
+        return $lines + (Format-NormaDeny ($Message + "`nYour organization requires a live check before each commit."))
     }
     return $lines + '{}'
 }
