@@ -11,7 +11,7 @@ setup() {
   NORMA_ISSUER=https://account.example.com/realms/test
   NORMA_CLIENT_ID=plugin
   NORMA_DEADLINE=$(($(date +%s) + 60))
-  for module in json git turn_state credential_store device_flow norma_api hook_input; do
+  for module in json git turn_state credential_store device_flow norma_api hook_input session_log; do
     # shellcheck source=/dev/null
     . "$ROOT/scripts/lib/$module.sh"
   done
@@ -46,4 +46,5 @@ setup() {
   input='{"sessionId":"s1","cwd":"/w","toolName":"bash","toolArgs":"{\"command\":\"git commit -m x\"}","transcriptPath":null}'
   [ -z "$(hook_field "$input" transcriptPath transcript_path)" ]
   [ "$(hook_tool_command "$input")" = 'git commit -m x' ]
+  [ "$(find_model "$(hook_field "$input" transcriptPath transcript_path)" call-1)" = unknown ]
 }

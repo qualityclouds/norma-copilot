@@ -9,6 +9,7 @@ BeforeAll {
     . (Join-Path $Root 'scripts\lib\NormaApi.ps1')
     . (Join-Path $Root 'scripts\lib\DeviceFlow.ps1')
     . (Join-Path $Root 'scripts\lib\HookInput.ps1')
+    . (Join-Path $Root 'scripts\lib\SessionLog.ps1')
     $script:Folder = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-shapes-' + [guid]::NewGuid().ToString('N'))
     $script:OldLocalAppData = $env:LOCALAPPDATA
     $env:LOCALAPPDATA = $Folder
@@ -24,6 +25,12 @@ AfterAll {
 }
 
 Describe 'answers and inputs of the old or odd shape' {
+    It 'shows a status body with last_live_check null and not_in_norma as it is' {
+        Mock Get-NormaStatusToken { 'token' }
+        Mock Invoke-NormaStatusRequest { @{ Code = 200; Body = '{"last_live_check":null,"repository":{"status":"not_in_norma"}}' } }
+        Get-NormaServerLine $Config | Should -BeExactly 'Norma server: {"last_live_check":null,"repository":{"status":"not_in_norma"}}'
+    }
+
     It 'gives the default interval and the plain URI for a device answer with interval null and no verification_uri_complete' {
         Remove-Item -LiteralPath $env:NORMA_BROWSER_LOG -ErrorAction SilentlyContinue
         Mock Invoke-NormaForm { @{ Status = 200; Body = '{"device_code":"d1","user_code":"AB-CD","verification_uri":"https://account.example.com/realms/test/device","expires_in":600,"interval":null}' } }
@@ -44,5 +51,6 @@ Describe 'answers and inputs of the old or odd shape' {
         $hookInput = ConvertFrom-Json '{"sessionId":"s1","cwd":"C:\\w","toolName":"powershell","toolArgs":"{\"command\":\"git commit -m x\"}","transcriptPath":null}'
         [string](Get-NormaField $hookInput @('transcriptPath', 'transcript_path')) | Should -BeExactly ''
         Get-NormaToolCommand $hookInput | Should -BeExactly 'git commit -m x'
+        Get-NormaModel ([string](Get-NormaField $hookInput @('transcriptPath', 'transcript_path'))) 'call-1' | Should -BeExactly 'unknown'
     }
 }

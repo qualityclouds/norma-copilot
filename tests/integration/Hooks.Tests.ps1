@@ -101,6 +101,18 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
         $result.Output[-1] | Should -BeLike '*"permissionDecision":"deny"*Your organization requires a live check before each commit.*'
     }
 
+    It 'keeps the stored when_unchecked value when a 200 answer has no X-Norma-When-Unchecked header' {
+        Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(2)'
+        Invoke-TestGit $Repo @('add', 'app.py')
+        Invoke-DeviceLogin
+        Invoke-StubControl $Stub '/_stub/config' @{ when_unchecked = 'refuse' }
+        [void](Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data)
+        Invoke-StubControl $Stub '/_stub/config' @{ mode = 'noheader' }
+        [void](Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data)
+        $stored = Get-ChildItem -LiteralPath $Data -Recurse -Filter 'when_unchecked' -File | Select-Object -First 1
+        ([System.IO.File]::ReadAllText($stored.FullName)).Trim() | Should -BeExactly 'refuse'
+    }
+
     It 'sends only the files that the turn changed at the end of the turn' {
         Set-Content -LiteralPath (Join-Path $Repo 'other.py') -Value 'x = 1'
         Invoke-TestGit $Repo @('add', 'other.py')
