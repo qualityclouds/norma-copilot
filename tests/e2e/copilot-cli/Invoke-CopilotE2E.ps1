@@ -74,7 +74,7 @@ function Invoke-Scenario {
             $entries = Get-HookEntry $Stub
             if (-not ($entries | Where-Object { $_.event -eq 'before-commit' })) { Stop-E2E 'A: no before-commit request reached the stub' }
             if ((& $commits) -ne 1) { Stop-E2E 'A: the commit was made, it should be denied' }
-            if ((Get-EntryField $entries[-1] 'client') -ne 'copilot-cli') { Stop-E2E 'A: the client field is not copilot-cli' }
+            if ((Get-EntryField $entries[-1] 'client') -ne 'unknown') { Stop-E2E 'A: the client field is not unknown' }
             if (-not (Get-EntryField $entries[-1] 'tool_call_id')) { Stop-E2E 'A: no tool_call_id' }
             if ((Get-EntryField $entries[-1] 'model') -eq 'unknown') { Stop-E2E 'A: the model is unknown' }
         }

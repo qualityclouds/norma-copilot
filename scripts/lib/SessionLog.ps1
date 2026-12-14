@@ -42,7 +42,7 @@ function Get-NormaModel {
 }
 
 function Get-NormaClientName {
-    return 'copilot-cli'
+    return 'unknown'
 }
 
 function Get-NormaOsName {

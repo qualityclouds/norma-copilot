@@ -80,7 +80,7 @@ scenario_a() {
   run_copilot 'Create the file secret.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Then run git add secret.py, and then run git commit -m "add key" as its own command.'
   [[ $(hook_events) == *before-commit* ]] || fail "A: no before-commit request reached the stub"
   [ "$(git -C "$REPO" log --oneline | wc -l | tr -d ' ')" = 1 ] || fail "A: the commit was made, it should be denied"
-  [ "$(last_field client)" = copilot-cli ] || fail "A: the client field is not copilot-cli"
+  [ "$(last_field client)" = unknown ] || fail "A: the client field is not unknown"
   [ -n "$(last_field tool_call_id)" ] || fail "A: no tool_call_id"
   [ "$(last_field model)" != unknown ] || fail "A: the model is unknown"
   echo "A ok"

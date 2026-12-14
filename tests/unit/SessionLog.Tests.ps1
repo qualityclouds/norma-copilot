@@ -36,4 +36,8 @@ Describe 'Get-NormaModel' {
         Get-NormaModel '' 'call-1' | Should -BeExactly 'unknown'
         Get-NormaModel (Get-Transcript 'missing.jsonl') 'call-1' | Should -BeExactly 'unknown'
     }
+
+    It 'answers unknown as the client: no signal tells GitHub Copilot CLI and VS Code apart' {
+        Get-NormaClientName | Should -BeExactly 'unknown'
+    }
 }

@@ -34,3 +34,7 @@ setup() {
   [ "$(find_model '' call-1)" = unknown ]
   [ "$(find_model "$FIXTURES/missing.jsonl" call-1)" = unknown ]
 }
+
+@test "the client is unknown: no signal tells GitHub Copilot CLI and VS Code apart" {
+  [ "$(client_name)" = unknown ]
+}

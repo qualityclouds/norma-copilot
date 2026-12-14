@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The AI model, read from the session log of GitHub Copilot (F-76a), and the names of the client and the OS.
 
-client_name() { printf 'copilot-cli'; }
+# Both clients run the same hook runtime with the same input, so no signal tells them apart (spec D14 Values): never a guess.
+client_name() { printf 'unknown'; }
 
 os_name() {
   case $(uname -s) in Darwin) printf 'macos' ;; *) printf 'linux' ;; esac

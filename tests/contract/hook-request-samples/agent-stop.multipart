@@ -1,72 +1,72 @@
-Content-Type: multipart/form-data; boundary=------------------------2Iw3lyPsNKNWJOphzC8Cpe
+Content-Type: multipart/form-data; boundary=------------------------fy4O5yyEzzOCxvNcr7iJHv
 
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="hook_format"
 
 camelCase
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="hook_call_id"
 
-d19b81751f0e4d899849f74c584d3377
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+c76cc5b54667561867ed5be5968c8457
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="client_session_id"
 
 sample-session
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="turn_id"
 
-51011f10940feb220648743171cd01d1
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+e943920c3ee83fd9bc4e0a5ca8edd2a8
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="stop_hook_active"
 
 false
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="tool_call_id"
 
 
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="client"
 
-copilot-cli
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+unknown
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="plugin_version"
 
 0.1.0
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="os"
 
 linux
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="installation_id"
 
-a1c381c1050144fb4eb63289ff71b6eb
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+c935c45522f098f551e92bf81bcaff81
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="model"
 
 unknown
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="remote_url"
 
 https://github.com/acme/demo.git
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="index"
 
 0
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="path"
 
 app.py
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="new"; filename="f0"
 Content-Type: application/octet-stream
 
 print(2)
 TOKEN = "sample-value"
 
---------------------------2Iw3lyPsNKNWJOphzC8Cpe
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
 Content-Disposition: form-data; name="base"; filename="f0"
 Content-Type: application/octet-stream
 
 print(1)
 
---------------------------2Iw3lyPsNKNWJOphzC8Cpe--
+--------------------------fy4O5yyEzzOCxvNcr7iJHv--

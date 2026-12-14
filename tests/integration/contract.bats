@@ -75,3 +75,10 @@ replay() {
     diff "$BATS_TEST_TMPDIR/original" "$BATS_TEST_TMPDIR/replayed"
   done
 }
+
+@test "the client field is unknown in the samples and in what the plugin sends" {
+  for event in before-commit agent-stop; do
+    grep -aA2 'name="client"' "$SAMPLES/$event.multipart" | grep -aq '^unknown'
+    [ "$(stub_log | jq -r --arg e "$event" '[.[] | select(.kind == "hook" and .event == $e)][-1].fields[] | select(.[0] == "client") | .[1]')" = unknown ]
+  done
+}
