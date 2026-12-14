@@ -1,0 +1,1 @@
+{"sessionId":"s1","cwd":"/work/demo","toolCallId":"call-2","toolName":"powershell","toolArgs":"{\"command\":\"git commit -m \\\"a b\\\"\"}"}

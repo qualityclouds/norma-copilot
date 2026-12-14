@@ -1,0 +1,2 @@
+{"type":"session.start","data":{"sessionId":"s1","model":null}}
+{"type":"tool.execution_start","data":{"toolCallId":"call-1","toolName":"bash","model":null}}

@@ -1,0 +1,1 @@
+{"session_id":"s2","cwd":"/work/demo","tool_use_id":"call-3","tool_name":"bash","tool_input":{"command":"git commit -m x"},"transcript_path":"/home/u/vscode/s2.jsonl"}
