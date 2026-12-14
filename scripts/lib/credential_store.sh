@@ -10,31 +10,55 @@ secret_backend() {
 
 issuer_key() { printf '%s' "$1" | cksum | cut -d' ' -f1; }
 
-# secret_write NAME TEXT / secret_read NAME / secret_clear NAME
-secret_write() {
+# The Keychain reads one command per line into a 4096-byte buffer, so a value is stored only when it is short and has
+# no character that changes the command: '"', a backslash or a newline. Any other value goes to the file with mode 600.
+NORMA_KEYCHAIN_MAX_BYTES=3000
+
+keychain_accepts() {
+  [ "$(printf '%s' "$1" | wc -c)" -le "$NORMA_KEYCHAIN_MAX_BYTES" ] || return 1
+  case $1 in *'"'* | *$'\\'* | *$'\n'*) return 1 ;; esac
+}
+
+keychain_read() { security find-generic-password -s "$NORMA_KEYCHAIN_SERVICE" -a "$1" -w 2> /dev/null; }
+
+keychain_clear() { printf 'delete-generic-password -s %s -a "%s"\n' "$NORMA_KEYCHAIN_SERVICE" "$1" | security -i > /dev/null 2>&1; }
+
+# keychain_write NAME TEXT: fails when the value was not stored whole (the write is read back and compared).
+keychain_write() {
+  keychain_accepts "$2" || return 1
+  printf 'add-generic-password -U -s %s -a "%s" -w "%s"\n' "$NORMA_KEYCHAIN_SERVICE" "$1" "$2" | security -i > /dev/null 2>&1
+  [ "$(keychain_read "$1")" = "$2" ]
+}
+
+file_write() {
   local file
-  if [ "$(secret_backend)" = keychain ]; then
-    printf 'add-generic-password -U -s %s -a "%s" -w "%s"\n' "$NORMA_KEYCHAIN_SERVICE" "$1" "$2" | security -i > /dev/null 2>&1
-    return
-  fi
   file=$(secret_folder)/$1
   (umask 077; mkdir -p "$(dirname "$file")"; printf '%s' "$2" > "$file"); chmod 600 "$file"
 }
 
-secret_read() {
+# secret_write NAME TEXT / secret_read NAME / secret_clear NAME
+# On macOS a value the Keychain cannot hold whole goes to the file, and the old Keychain item is deleted so it cannot be read.
+secret_write() {
   if [ "$(secret_backend)" = keychain ]; then
-    security find-generic-password -s "$NORMA_KEYCHAIN_SERVICE" -a "$1" -w 2> /dev/null
-    return
+    if keychain_write "$1" "$2"; then rm -f "$(secret_folder)/$1"; return 0; fi
+    keychain_clear "$1"
+  fi
+  file_write "$1" "$2"
+}
+
+secret_read() {
+  local value
+  if [ "$(secret_backend)" = keychain ]; then
+    value=$(keychain_read "$1")
+    if [ -n "$value" ]; then printf '%s' "$value"; return 0; fi
   fi
   [ -f "$(secret_folder)/$1" ] && cat "$(secret_folder)/$1"
 }
 
 secret_clear() {
-  if [ "$(secret_backend)" = keychain ]; then
-    printf 'delete-generic-password -s %s -a "%s"\n' "$NORMA_KEYCHAIN_SERVICE" "$1" | security -i > /dev/null 2>&1
-    return 0
-  fi
+  if [ "$(secret_backend)" = keychain ]; then keychain_clear "$1"; fi
   rm -f "$(secret_folder)/$1"
+  return 0
 }
 
 # pair_get KEY TEXT: the value of KEY in text like a=1;b=2.
@@ -43,9 +67,34 @@ pair_get() {
   if [[ $2 =~ $re ]]; then printf '%s' "${BASH_REMATCH[2]}"; fi
 }
 
-read_credential() { secret_read "credential-$(issuer_key "$1")"; }
-save_credential() { secret_write "credential-$(issuer_key "$1")" "$2"; }
-clear_credential() { secret_clear "credential-$(issuer_key "$1")"; }
+# On macOS each token is its own Keychain item (credential-KEY-access, -refresh, -exp), so no line is near the 4 KB limit.
+CREDENTIAL_PARTS='access refresh exp'
+
+read_credential() {
+  local name part value text=''
+  name=credential-$(issuer_key "$1")
+  if [ "$(secret_backend)" != keychain ]; then secret_read "$name"; return; fi
+  for part in $CREDENTIAL_PARTS; do
+    value=$(secret_read "$name-$part")
+    [ -z "$value" ] || text="${text:+$text;}$part=$value"
+  done
+  if [ -n "$text" ]; then printf '%s' "$text"; else secret_read "$name"; fi
+}
+
+save_credential() {
+  local name part
+  name=credential-$(issuer_key "$1")
+  if [ "$(secret_backend)" != keychain ]; then secret_write "$name" "$2"; return; fi
+  for part in $CREDENTIAL_PARTS; do secret_write "$name-$part" "$(pair_get "$part" "$2")" || return 1; done
+}
+
+clear_credential() {
+  local name part
+  name=credential-$(issuer_key "$1")
+  for part in $CREDENTIAL_PARTS; do secret_clear "$name-$part"; done
+  secret_clear "$name"
+}
+
 read_device_state() { secret_read "device-$(issuer_key "$1")"; }
 save_device_state() { secret_write "device-$(issuer_key "$1")" "$2"; }
 clear_device_state() { secret_clear "device-$(issuer_key "$1")"; }

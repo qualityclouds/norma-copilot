@@ -51,6 +51,71 @@ SCRIPT
   grep -q '^-i$' "$BATS_TEST_TMPDIR/argv"
 }
 
+# A fake security with a keychain in a folder. Like the real one, "security -i" cuts a command line at 4095 bytes.
+fake_keychain() {
+  mkdir -p "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/kc"
+  cat > "$BATS_TEST_TMPDIR/bin/security" <<'SCRIPT'
+#!/bin/sh
+dir=$KC_DIR
+if [ "$1" = find-generic-password ]; then
+  [ -f "$dir/$5" ] && cat "$dir/$5"
+  exit 0
+fi
+while IFS= read -r line; do
+  line=$(printf '%s' "$line" | cut -c1-4095)
+  case $line in
+    add-generic-password*) name=${line#*-a \"}; name=${name%%\"*}; value=${line#*-w \"}; value=${value%\"}; printf '%s' "$value" > "$dir/$name" ;;
+    delete-generic-password*) name=${line#*-a \"}; rm -f "$dir/${name%%\"*}" ;;
+  esac
+done
+SCRIPT
+  chmod +x "$BATS_TEST_TMPDIR/bin/security"
+  export KC_DIR=$BATS_TEST_TMPDIR/kc PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  # shellcheck disable=SC2329  # called by the code under test
+  uname() { printf 'Darwin\n'; }
+}
+
+@test "a credential of 5000 bytes is stored whole in the Keychain, one item for each token" {
+  fake_keychain
+  access=$(head -c 2500 /dev/zero | tr '\0' a)
+  refresh=$(head -c 2500 /dev/zero | tr '\0' r)
+  save_credential https://issuer.example "access=$access;refresh=$refresh;exp=99"
+  [ "$(read_credential https://issuer.example)" = "access=$access;refresh=$refresh;exp=99" ]
+  [ "$(find "$KC_DIR" -type f | wc -l)" -eq 3 ]
+  [ ! -d "$(secret_folder)" ] || [ -z "$(find "$(secret_folder)" -name 'credential-*' -type f)" ]
+}
+
+@test "a value of 3000+ bytes that the Keychain cannot hold goes to the file with mode 600 and is read back whole" {
+  fake_keychain
+  value=$(head -c 4500 /dev/zero | tr '\0' x)
+  secret_write long-value "$value"
+  [ "$(secret_read long-value)" = "$value" ]
+  [ ! -e "$KC_DIR/long-value" ]
+  [ "$(file_mode "$(secret_folder)/long-value")" = 600 ]
+}
+
+@test "a value with a quote, a backslash or a newline never reaches the Keychain command" {
+  fake_keychain
+  secret_write quote 'a"b; add-generic-password -s x'
+  secret_write slash 'a\b'
+  secret_write lines $'one\ntwo'
+  [ -z "$(ls "$KC_DIR")" ]
+  [ "$(secret_read quote)" = 'a"b; add-generic-password -s x' ]
+  [ "$(secret_read slash)" = 'a\b' ]
+  [ "$(secret_read lines)" = $'one\ntwo' ]
+}
+
+@test "a new write that falls back to the file hides the old Keychain value, and clear removes both" {
+  fake_keychain
+  secret_write item short
+  [ -f "$KC_DIR/item" ]
+  secret_write item "$(head -c 4500 /dev/zero | tr '\0' y)"
+  [ ! -e "$KC_DIR/item" ]
+  [ "$(secret_read item | wc -c)" -eq 4500 ]
+  secret_clear item
+  [ -z "$(secret_read item)" ]
+}
+
 @test "a Keychain round trip works in a temporary keychain on macOS" {
   [ "$(uname -s)" = Darwin ] || skip "needs macOS"
   [ -n "${NORMA_TEST_KEYCHAIN:-}" ] || skip "set NORMA_TEST_KEYCHAIN=1 to use a temporary keychain (CI only)"
