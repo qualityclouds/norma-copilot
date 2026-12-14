@@ -135,7 +135,7 @@ function Get-NormaServerLine {
     if (-not $token) { return 'Norma server: not asked (not logged in)' }
     $limit = [math]::Min(10, (Get-NormaSecondsLeft))
     if ($limit -le 0) { return 'Norma server: not available' }
-    $answer = Invoke-NormaStatusRequest $Config $token $limit
+    $answer = Invoke-NormaStatusRequest -Config $Config -Token $token -Limit $limit
     if (-not $answer) { return 'Norma server: not available' }
     $text = ($answer.Body -replace '[\r\n]', '').Trim()
     if ($answer.Code -eq 200) { return 'Norma server: ' + $text.Substring(0, [math]::Min(300, $text.Length)) }

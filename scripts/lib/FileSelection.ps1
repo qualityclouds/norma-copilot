@@ -107,7 +107,7 @@ function Split-NormaBatch {
             $batches += , @($file)
             continue
         }
-        if (Test-NormaBatchFull $current $size $length) {
+        if (Test-NormaBatchFull -Current $current -Size $size -Length $length) {
             $batches += , $current; $current = @(); $size = 0
         }
         $current += $file

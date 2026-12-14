@@ -78,7 +78,7 @@ function Wait-NormaGit {
         $copy = $process.StandardOutput.BaseStream.CopyToAsync($memory)
         $errors = $process.StandardError.ReadToEndAsync()
         $limitMs = [int]($LimitSec * 1000)
-        if (-not (Write-NormaGitStdin $process $StdinText $limitMs)) { Stop-NormaGit $process; return $failed }
+        if (-not (Write-NormaGitStdin -Process $process -StdinText $StdinText -LimitMs $limitMs)) { Stop-NormaGit $process; return $failed }
         $left = [Math]::Max(1, $limitMs - [int]$clock.ElapsedMilliseconds)
         if (-not $process.WaitForExit($left)) { Stop-NormaGit $process; return $failed }
         Wait-NormaGitOutput $copy $errors
@@ -90,6 +90,7 @@ function Wait-NormaGit {
 
 # Stops git and what it started: a child that stays alive keeps the pipes of the hook open and holds back the answer.
 function Stop-NormaGit {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'An internal helper of the hook: it must kill git with no prompt.')]
     param($Process)
     try { [void](& (Join-Path $env:SystemRoot 'System32\taskkill.exe') /T /F /PID $Process.Id 2>&1) } catch { $null = $_ }
     try { $Process.Kill() } catch { $null = $_ }
