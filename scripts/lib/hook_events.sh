@@ -144,10 +144,10 @@ finish_check() {
 }
 
 handle_status() {
-  local cred login remote=none
-  cred=$(read_credential "$NORMA_ISSUER")
-  login='not logged in'; [ -z "$cred" ] || login='logged in'
+  local server login remote=none
+  server=$(status_server_line)
+  login='not logged in'; [ -z "$(read_credential "$NORMA_ISSUER")" ] || login='logged in'
   if repository "$NORMA_CWD" && [ -n "$NORMA_REMOTE" ]; then remote=$NORMA_REMOTE; fi
-  printf 'Norma plugin version: %s\nNorma login: %s (%s)\nRepository remote: %s\nWhen Norma cannot check: %s\n' \
-    "$NORMA_VERSION" "$login" "$NORMA_ISSUER" "$remote" "$(read_when_unchecked)"
+  printf 'Norma plugin version: %s\nNorma login: %s (%s)\nRepository remote: %s\nWhen Norma cannot check: %s\n%s\n' \
+    "$NORMA_VERSION" "$login" "$NORMA_ISSUER" "$remote" "$(read_when_unchecked)" "$server"
 }

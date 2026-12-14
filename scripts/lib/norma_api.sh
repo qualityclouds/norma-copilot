@@ -68,3 +68,36 @@ send_all() {
   done
   : "$body"
 }
+
+# status_token: sets NORMA_ACCESS from the stored credential only (it never starts the login).
+status_token() {
+  local cred
+  NORMA_ACCESS=''
+  cred=$(read_credential "$NORMA_ISSUER")
+  [ -n "$cred" ] || return 0
+  if token_is_fresh "$cred"; then NORMA_ACCESS=$(pair_get access "$cred"); return 0; fi
+  with_refresh_lock refresh_credential || refresh_credential
+}
+
+# status_request: GET of the status of the plugin. Prints the HTTP code; the body goes to $NORMA_TMP/status.body.
+status_request() {
+  local limit
+  limit=$(seconds_left); [ "$limit" -gt 10 ] && limit=10
+  [ "$limit" -gt 0 ] || { printf '000'; return 0; }
+  printf 'header = "Authorization: Bearer %s"\n' "$NORMA_ACCESS" > "$NORMA_TMP/auth.status"
+  (cd "$NORMA_TMP" && curl -sS -K auth.status --connect-timeout 5 --max-time "$limit" -o status.body -w '%{http_code}' \
+    "$NORMA_API_BASE/api/v1/plugin/copilot/status" 2> /dev/null) || printf '000'
+}
+
+# status_server_line: the line about the Norma server for the status command.
+status_server_line() {
+  local code
+  status_token
+  if [ -z "$NORMA_ACCESS" ]; then printf 'Norma server: not asked (not logged in)'; return 0; fi
+  code=$(status_request)
+  case $code in
+    200) printf 'Norma server: %s' "$(tr -d '\r\n' < "$NORMA_TMP/status.body" | head -c 300)" ;;
+    401) printf 'Norma server: the login is not valid (the next check starts the login again)' ;;
+    *) printf 'Norma server: not available' ;;
+  esac
+}

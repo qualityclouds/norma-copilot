@@ -79,8 +79,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/_stub/log":
             with LOCK:
                 self.send(200, json.dumps(STATE["log"]))
+        elif self.path.split("?")[0] == "/api/v1/plugin/copilot/status":
+            self.status()
         else:
             self.send(404, "{}")
+
+    def status(self):
+        token = (self.headers.get("Authorization") or "").replace("Bearer ", "")
+        with LOCK:
+            valid = token in STATE["valid_access"]
+        self.record("status", token=token)
+        if STATE["config"].get("status_mode") == "500":
+            return self.send(500, "boom")
+        if not valid:
+            return self.send(401, '{"detail":"unauthorized"}')
+        self.send(200, '{"account":"dev@example.com","organization":"Acme"}')
 
     def do_POST(self):
         body = self.read_body()
