@@ -27,6 +27,7 @@ function Select-NormaSentFile {
     $rules = Read-NormaExcludeRule
     $selected = @()
     foreach ($file in @($Files)) {
+        if ($null -eq $file) { continue }
         $mode = if ($file.Mode) { $file.Mode } else { $Modes[$file.Path] }
         if ($mode -and $mode -ne '100644' -and $mode -ne '100755') { continue }
         if (Test-NormaExcludedName $file.Path $rules) { continue }
