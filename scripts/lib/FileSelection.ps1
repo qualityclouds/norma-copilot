@@ -2,6 +2,7 @@
 
 $script:NormaBatchFiles = 20
 $script:NormaBatchBytes = 65536
+$script:NormaPartBytes = 1048577 # the server reads at most 1 MB + 1 byte of a part and answers "too large" for a bigger one
 
 function Read-NormaExcludeRule {
     $path = Join-Path $script:NormaRoot 'scripts\excluded-files.txt'
@@ -41,15 +42,24 @@ function Test-NormaBinary {
     return $false
 }
 
+function Limit-NormaPart {
+    param([byte[]]$Bytes)
+    if ($null -eq $Bytes) { return $null }
+    if ($Bytes.Length -le $script:NormaPartBytes) { return , $Bytes }
+    $capped = New-Object byte[] $script:NormaPartBytes
+    [Array]::Copy($Bytes, $capped, $script:NormaPartBytes)
+    return , $capped
+}
+
 function Add-NormaFileContent {
     param($Files, [string]$Root, [string]$Source)
     $loaded = @()
     foreach ($file in @($Files)) {
-        $bytes = if ($Source -eq 'index') { Read-NormaBlob $Root (':' + $file.Path) } else { Read-NormaDiskFile $Root $file.Path }
+        $bytes = if ($Source -eq 'index') { Limit-NormaPart (Read-NormaBlob $Root (':' + $file.Path)) } else { Read-NormaDiskFile $Root $file.Path }
         if ($null -eq $bytes -or (Test-NormaBinary $bytes)) { continue }
         $basePath = if ($file.OldPath) { $file.OldPath } else { $file.Path }
         $file.New = $bytes
-        $file.Base = Read-NormaBlob $Root ('HEAD:' + $basePath)
+        $file.Base = Limit-NormaPart (Read-NormaBlob $Root ('HEAD:' + $basePath))
         $loaded += $file
     }
     return $loaded
@@ -61,8 +71,24 @@ function Read-NormaDiskFile {
         $full = Join-Path $Root $Path
         # A link on disk can point to a file outside the repository.
         if ((Get-Item -LiteralPath $full -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return $null }
-        return , [System.IO.File]::ReadAllBytes($full)
+        return , (Read-NormaFilePrefix $full)
     } catch { return $null }
+}
+
+function Read-NormaFilePrefix {
+    param([string]$Full)
+    $stream = [System.IO.File]::OpenRead($Full)
+    try {
+        $buffer = New-Object byte[] ([math]::Min($stream.Length, $script:NormaPartBytes))
+        $count = 0
+        while ($count -lt $buffer.Length) {
+            $read = $stream.Read($buffer, $count, $buffer.Length - $count)
+            if ($read -le 0) { break }
+            $count += $read
+        }
+        if ($count -lt $buffer.Length) { [Array]::Resize([ref]$buffer, $count) }
+        return , $buffer
+    } finally { $stream.Dispose() }
 }
 
 function Test-NormaBatchFull {

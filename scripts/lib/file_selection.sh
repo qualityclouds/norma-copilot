@@ -3,6 +3,7 @@
 
 NORMA_BATCH_FILES=20
 NORMA_BATCH_BYTES=65536
+NORMA_PART_BYTES=1048577 # the server reads at most 1 MB + 1 byte of a part and answers "too large" for a bigger one
 
 lowercase() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -30,6 +31,16 @@ has_nul_byte() {
   [ "$all" -ne "$kept" ]
 }
 
+# copy_capped OUTFILE COMMAND...: writes at most NORMA_PART_BYTES of the output of COMMAND to OUTFILE.
+# It fails when COMMAND fails, unless the cap stopped it (a command that gets SIGPIPE).
+copy_capped() {
+  local out=$1 status
+  shift
+  "$@" 2> /dev/null | head -c "$NORMA_PART_BYTES" > "$out"
+  status=${PIPESTATUS[0]}
+  [ "$status" -eq 0 ] || [ "$(wc -c < "$out")" -ge "$NORMA_PART_BYTES" ]
+}
+
 # select_files ROOT SOURCE: keeps the files of FILE_PATH that are sent and writes their content to temp files.
 # SOURCE is index (staged content) or disk. Fills SEND_PATH, SEND_NEW, SEND_BASE and SEND_SIZE.
 select_files() {
@@ -41,14 +52,14 @@ select_files() {
     case $mode in 100644 | 100755 | '') ;; *) continue ;; esac
     ! excluded_name "$path" || continue
     newfile=$NORMA_TMP/new.$i
-    if [ "$source" = index ]; then run_git "$root" cat-file blob ":$path" > "$newfile" 2> /dev/null || continue
+    if [ "$source" = index ]; then copy_capped "$newfile" run_git "$root" cat-file blob ":$path" || continue
     else
       [ ! -L "$root/$path" ] || continue # a link on disk can point to a file outside the repository
-      cat "$root/$path" > "$newfile" 2> /dev/null || continue
+      copy_capped "$newfile" cat "$root/$path" || continue
     fi
     ! has_nul_byte "$newfile" || continue
     basefile=$NORMA_TMP/base.$i
-    run_git "$root" cat-file blob "HEAD:${old:-$path}" > "$basefile" 2> /dev/null || basefile=''
+    copy_capped "$basefile" run_git "$root" cat-file blob "HEAD:${old:-$path}" || basefile=''
     SEND_PATH+=("$path"); SEND_NEW+=("$newfile"); SEND_BASE+=("$basefile"); SEND_SIZE+=("$(wc -c < "$newfile" | tr -d ' ')")
   done
 }

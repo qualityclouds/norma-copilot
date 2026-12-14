@@ -66,3 +66,21 @@ setup() {
   select_files "$repo" disk
   [ "${#SEND_PATH[@]}" -eq 0 ]
 }
+
+@test "select_files cuts a 3 MB file at 1 MB + 1 byte, from the disk and from the index, and still reads the small file" {
+  local repo="$BATS_TEST_TMPDIR/repo"
+  # shellcheck source=../../scripts/lib/git.sh
+  . "$ROOT/scripts/lib/git.sh"
+  NORMA_TMP="$BATS_TEST_TMPDIR/tmp"; mkdir -p "$NORMA_TMP"
+  git init -q "$repo"
+  head -c 3145728 /dev/zero | tr '\0' 'a' > "$repo/big.py"
+  printf 'print(1)' > "$repo/small.py"
+  git -C "$repo" add big.py small.py
+  FILE_PATH=("big.py" "small.py"); FILE_OLD=('' ''); FILE_MODE=("100644" "100644")
+  for source in disk index; do
+    select_files "$repo" "$source"
+    [ "${#SEND_PATH[@]}" -eq 2 ]
+    [ "${SEND_SIZE[0]}" -eq 1048577 ]
+    [ "${SEND_SIZE[1]}" -eq 8 ]
+  done
+}

@@ -77,3 +77,35 @@ Describe 'Add-NormaFileContent from the disk' {
         }
     }
 }
+
+Describe 'Add-NormaFileContent with a big file' {
+    It 'cuts a 3 MB file at 1 MB + 1 byte and still reads the small file' {
+        $repo = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-big-' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        try {
+            [System.IO.File]::WriteAllBytes((Join-Path $repo 'big.py'), [byte[]](, [byte]97 * 3145728))
+            Set-Content -LiteralPath (Join-Path $repo 'small.py') -Value 'print(1)'
+            $files = @(@{ Path = 'big.py'; OldPath = $null }, @{ Path = 'small.py'; OldPath = $null })
+            $loaded = @(Add-NormaFileContent $files $repo 'disk')
+            $loaded.Count | Should -Be 2
+            $loaded[0].New.Length | Should -Be 1048577
+            $loaded[1].New.Length | Should -BeLessThan 20
+        } finally {
+            Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'cuts a 3 MB blob of the index at 1 MB + 1 byte' {
+        $repo = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-blob-' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        try {
+            [void](Invoke-NormaGit $repo @('init', '-q'))
+            [System.IO.File]::WriteAllBytes((Join-Path $repo 'big.py'), [byte[]](, [byte]97 * 3145728))
+            [void](Invoke-NormaGit $repo @('add', 'big.py'))
+            $loaded = @(Add-NormaFileContent @(@{ Path = 'big.py'; OldPath = $null }) $repo 'index')
+            $loaded[0].New.Length | Should -Be 1048577
+        } finally {
+            Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
