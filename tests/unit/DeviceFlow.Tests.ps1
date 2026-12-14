@@ -63,3 +63,25 @@ Describe 'Invoke-NormaRefresh' {
         Read-NormaCredential $Config.Issuer | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Invoke-NormaLockedRefresh' {
+    It 'makes no token request when another process holds the lock, and answers unavailable' {
+        Save-NormaCredential $Config.Issuer @{ access_token = 'old'; refresh_token = 'R'; expires_at = 1 }
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"access_token":"new-access","expires_in":300}' } }
+        $script:NormaDeadline = [datetime]::UtcNow.AddSeconds(8)
+        $other = New-Object System.IO.FileStream((Join-Path (Get-NormaSecretFolder) 'refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try { $answer = Invoke-NormaLockedRefresh $Config } finally { $other.Dispose(); $script:NormaDeadline = $null }
+        $answer.Unavailable | Should -BeTrue
+        Should -Invoke Invoke-NormaForm -Times 0 -Exactly
+    }
+
+    It 'uses the credential that the other process saved while it waited' {
+        Save-NormaCredential $Config.Issuer @{ access_token = 'saved'; refresh_token = 'R2'; expires_at = ((Get-NormaNow) + 600) }
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"access_token":"new-access","expires_in":300}' } }
+        $script:NormaDeadline = [datetime]::UtcNow.AddSeconds(8)
+        $other = New-Object System.IO.FileStream((Join-Path (Get-NormaSecretFolder) 'refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try { $answer = Invoke-NormaLockedRefresh $Config } finally { $other.Dispose(); $script:NormaDeadline = $null }
+        $answer.Token | Should -BeExactly 'saved'
+        Should -Invoke Invoke-NormaForm -Times 0 -Exactly
+    }
+}

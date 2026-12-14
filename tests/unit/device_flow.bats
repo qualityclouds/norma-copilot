@@ -67,3 +67,34 @@ setup() {
   [ "$NORMA_REFRESH_RESULT" = nocredential ]
   [ -z "$(read_credential "$NORMA_ISSUER")" ]
 }
+
+@test "refresh_with_lock makes no token POST when another hook holds the lock, and answers unavailable" {
+  save_credential "$NORMA_ISSUER" 'access=old;refresh=R;exp=1'
+  mkdir -p "$(secret_folder)/refresh.lock"
+  NORMA_DEADLINE=$(($(date +%s) + 8))
+  TOKEN_STATUS=200; TOKEN_BODY='{"access_token":"new-access","expires_in":300}'
+  token_post() { printf 'post\n' >> "$NORMA_TMP/posts"; }
+  refresh_with_lock
+  [ "$NORMA_REFRESH_RESULT" = unavailable ]
+  [ -z "${NORMA_ACCESS:-}" ]
+  [ ! -e "$NORMA_TMP/posts" ]
+}
+
+@test "refresh_with_lock uses the credential that the other hook saved while it waited" {
+  save_credential "$NORMA_ISSUER" "access=saved;refresh=R2;exp=$(($(date +%s) + 600))"
+  mkdir -p "$(secret_folder)/refresh.lock"
+  NORMA_DEADLINE=$(($(date +%s) + 8))
+  token_post() { printf 'post\n' >> "$NORMA_TMP/posts"; }
+  refresh_with_lock
+  [ "$NORMA_ACCESS" = saved ]
+  [ ! -e "$NORMA_TMP/posts" ]
+}
+
+@test "refresh_with_lock does not repeat the refresh when it ran and the credential could not be saved" {
+  save_credential "$NORMA_ISSUER" 'access=old;refresh=R;exp=1'
+  TOKEN_STATUS=200; TOKEN_BODY='{"access_token":"new-access","expires_in":300}'
+  token_post() { printf 'post\n' >> "$NORMA_TMP/posts"; printf '%s' "$TOKEN_BODY" > "$NORMA_TMP/token.body"; printf '200'; }
+  save_credential() { return 1; }
+  refresh_with_lock
+  [ "$(wc -l < "$NORMA_TMP/posts")" -eq 1 ]
+}

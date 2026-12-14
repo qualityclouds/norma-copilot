@@ -76,7 +76,7 @@ status_token() {
   cred=$(read_credential "$NORMA_ISSUER")
   [ -n "$cred" ] || return 0
   if token_is_fresh "$cred"; then NORMA_ACCESS=$(pair_get access "$cred"); return 0; fi
-  with_refresh_lock refresh_credential || refresh_credential
+  refresh_with_lock
 }
 
 # status_request: GET of the status of the plugin. Prints the HTTP code; the body goes to $NORMA_TMP/status.body.

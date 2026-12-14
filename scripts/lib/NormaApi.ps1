@@ -109,8 +109,7 @@ function Get-NormaStatusToken {
     $credential = Read-NormaCredential $Config.Issuer
     if (-not $credential) { return $null }
     if (Test-NormaTokenFresh $credential) { return [string]$credential.access_token }
-    $locked = Use-NormaRefreshLock { Invoke-NormaRefresh $Config }
-    if ($null -eq $locked) { $locked = Invoke-NormaRefresh $Config }
+    $locked = Invoke-NormaLockedRefresh $Config
     return $locked.Token
 }
 

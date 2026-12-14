@@ -88,6 +88,17 @@ function Invoke-NormaRefresh {
     return @{ Unavailable = $true }
 }
 
+# Refresh tokens rotate: a second use of the old token ends the session, so it never refreshes without the lock.
+# When the lock is not got in time, it uses the credential that the other hook saved, or answers unavailable.
+function Invoke-NormaLockedRefresh {
+    param($Config)
+    $locked = Use-NormaRefreshLock { Invoke-NormaRefresh $Config }
+    if ($null -ne $locked) { return $locked }
+    $credential = Read-NormaCredential $Config.Issuer
+    if (Test-NormaTokenFresh $credential) { return @{ Token = $credential.access_token } }
+    return @{ Unavailable = $true }
+}
+
 function Resolve-NormaDeviceStep {
     param($Config)
     $state = Read-NormaDeviceState $Config.Issuer
@@ -110,8 +121,7 @@ function Get-NormaAccessToken {
     $credential = Read-NormaCredential $Config.Issuer
     if (Test-NormaTokenFresh $credential) { return @{ Token = $credential.access_token } }
     if ($credential) {
-        $locked = Use-NormaRefreshLock { Invoke-NormaRefresh $Config }
-        if ($null -eq $locked) { $locked = Invoke-NormaRefresh $Config }
+        $locked = Invoke-NormaLockedRefresh $Config
         if ($locked.Token -or $locked.Unavailable) { return $locked }
     }
     return (Resolve-NormaDeviceStep $Config)

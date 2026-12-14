@@ -98,6 +98,18 @@ refresh_credential() {
   if [ "$err" = invalid_grant ]; then clear_credential "$NORMA_ISSUER"; NORMA_REFRESH_RESULT=nocredential; else NORMA_REFRESH_RESULT=unavailable; fi
 }
 
+# refresh_with_lock: refresh_credential, with one hook at a time (refresh tokens rotate: a second use of the old token ends the session).
+# When the lock is not got in time, it never refreshes: it uses the credential that the other hook saved, or answers unavailable.
+refresh_with_lock() {
+  local status cred
+  with_refresh_lock refresh_credential && return 0
+  status=$?
+  [ "$status" -eq 75 ] || return 0
+  NORMA_REFRESH_RESULT=''
+  cred=$(read_credential "$NORMA_ISSUER")
+  if token_is_fresh "$cred"; then NORMA_ACCESS=$(pair_get access "$cred"); else NORMA_REFRESH_RESULT=unavailable; fi
+}
+
 # device_step: sets NORMA_ACCESS or NORMA_NOT_CHECKED (a message) or NORMA_UNAVAILABLE.
 device_step() {
   local state
@@ -117,7 +129,7 @@ get_access_token() {
   cred=$(read_credential "$NORMA_ISSUER")
   if token_is_fresh "$cred"; then NORMA_ACCESS=$(pair_get access "$cred"); return 0; fi
   if [ -n "$cred" ]; then
-    with_refresh_lock refresh_credential || refresh_credential
+    refresh_with_lock
     if [ -n "$NORMA_ACCESS" ]; then return 0; fi
     if [ "$NORMA_REFRESH_RESULT" = unavailable ]; then NORMA_UNAVAILABLE=1; return 0; fi
   fi
