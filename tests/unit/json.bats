@@ -29,3 +29,13 @@ setup() {
   [ "$(json_get_bool stop_hook_active '{"stop_hook_active": false}')" = false ]
   [ "$(json_get_bool stop_hook_active '{}')" = false ]
 }
+
+@test "json_unescape never evaluates the digits of a bad unicode escape" {
+  local marker="$BATS_TEST_TMPDIR/pwned" payload
+  for payload in 'a[$(touch '"$marker"')]+\u1+s ' '\u0+o' 'x\ud83d\u1+s' '\u12'; do
+    json_unescape "$payload" > /dev/null
+    [ ! -e "$marker" ]
+  done
+  [ "$(json_unescape '\u1+s ')" = '\u1+s ' ]
+  [ "$(json_unescape 'a\u0+ob')" = 'a\u0+ob' ]
+}

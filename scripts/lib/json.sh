@@ -10,9 +10,12 @@ json_unescape() {
     i=$((i + 1)); c=${s:i:1}
     case $c in
       n) out+=$'\n' ;; t) out+=$'\t' ;; r) out+=$'\r' ;; b) out+=$'\b' ;; f) out+=$'\f' ;;
-      u) hex=${s:i+1:4}; cp=$((16#$hex)); i=$((i + 4))
-         if [ "$cp" -ge 55296 ] && [ "$cp" -le 56319 ] && [ "${s:i+1:2}" = '\u' ]; then
-           low=$((16#${s:i+3:4})); cp=$(((cp - 55296) * 1024 + (low - 56320) + 65536)); i=$((i + 6))
+      u) hex=${s:i+1:4}
+         if [[ ! $hex =~ ^[0-9A-Fa-f]{4}$ ]]; then out+='\u'; i=$((i + 1)); continue; fi
+         cp=$((16#$hex)); i=$((i + 4))
+         low=${s:i+3:4}
+         if [ "$cp" -ge 55296 ] && [ "$cp" -le 56319 ] && [ "${s:i+1:2}" = '\u' ] && [[ $low =~ ^[0-9A-Fa-f]{4}$ ]]; then
+           low=$((16#$low)); cp=$(((cp - 55296) * 1024 + (low - 56320) + 65536)); i=$((i + 6))
          fi
          out+=$(codepoint_to_utf8 "$cp") ;;
       *) out+=$c ;;
