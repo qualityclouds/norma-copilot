@@ -57,7 +57,12 @@ function Add-NormaFileContent {
 
 function Read-NormaDiskFile {
     param([string]$Root, [string]$Path)
-    try { return , [System.IO.File]::ReadAllBytes((Join-Path $Root $Path)) } catch { return $null }
+    try {
+        $full = Join-Path $Root $Path
+        # A link on disk can point to a file outside the repository.
+        if ((Get-Item -LiteralPath $full -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return $null }
+        return , [System.IO.File]::ReadAllBytes($full)
+    } catch { return $null }
 }
 
 function Test-NormaBatchFull {

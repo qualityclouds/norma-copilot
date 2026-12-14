@@ -42,7 +42,10 @@ select_files() {
     ! excluded_name "$path" || continue
     newfile=$NORMA_TMP/new.$i
     if [ "$source" = index ]; then run_git "$root" cat-file blob ":$path" > "$newfile" 2> /dev/null || continue
-    else cat "$root/$path" > "$newfile" 2> /dev/null || continue; fi
+    else
+      [ ! -L "$root/$path" ] || continue # a link on disk can point to a file outside the repository
+      cat "$root/$path" > "$newfile" 2> /dev/null || continue
+    fi
     ! has_nul_byte "$newfile" || continue
     basefile=$NORMA_TMP/base.$i
     run_git "$root" cat-file blob "HEAD:${old:-$path}" > "$basefile" 2> /dev/null || basefile=''

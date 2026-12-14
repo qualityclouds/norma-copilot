@@ -2,6 +2,7 @@
 BeforeAll {
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $script:NormaRoot = $Root
+    . (Join-Path $Root 'scripts\lib\Git.ps1')
     . (Join-Path $Root 'scripts\lib\FileSelection.ps1')
     $script:Batches = Get-Content -Raw -LiteralPath (Join-Path $Root 'tests\cases\batches.json') | ConvertFrom-Json
 }
@@ -44,6 +45,35 @@ Describe 'Select-NormaSentFile with the shared file-selection cases' {
             $file = @{ Path = $case.path; Mode = $case.mode }
             $kept = @(Select-NormaSentFile @($file)).Count -eq 1 -and -not (Test-NormaBinary $bytes)
             $kept | Should -Be ([bool]$case.sent) -Because $case.name
+        }
+    }
+}
+
+Describe 'Add-NormaFileContent from the disk' {
+    It 'skips a file that is a link to a file outside the repository' {
+        $repo = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-link-' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        try {
+            Set-Content -LiteralPath (Join-Path $repo '..\norma-outside.txt') -Value 'secret'
+            $linked = New-Item -ItemType SymbolicLink -Path (Join-Path $repo 'app.py') -Target (Join-Path $repo '..\norma-outside.txt') -ErrorAction SilentlyContinue
+            if ($null -eq $linked) { Set-ItResult -Skipped -Because 'this system cannot create symbolic links'; return }
+            $files = @(@{ Path = 'app.py'; OldPath = $null })
+            @(Add-NormaFileContent $files $repo 'disk').Count | Should -Be 0
+        } finally {
+            Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path ([System.IO.Path]::GetTempPath()) 'norma-outside.txt') -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'reads a regular file' {
+        $repo = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-reg-' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        try {
+            Set-Content -LiteralPath (Join-Path $repo 'app.py') -Value 'print(1)'
+            $files = @(@{ Path = 'app.py'; OldPath = $null })
+            @(Add-NormaFileContent $files $repo 'disk').Count | Should -Be 1
+        } finally {
+            Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }

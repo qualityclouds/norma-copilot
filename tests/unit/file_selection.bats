@@ -52,3 +52,17 @@ setup() {
     [ "$got" = "$want" ] || { echo "case $(jq -r .name <<< "$row")"; false; }
   done < <(jq -c '.[]' "$ROOT/tests/cases/file-selection.json")
 }
+
+@test "select_files in disk mode skips a tracked file that is a link to a file outside the repository" {
+  local repo="$BATS_TEST_TMPDIR/repo"
+  # shellcheck source=../../scripts/lib/git.sh
+  . "$ROOT/scripts/lib/git.sh"
+  NORMA_TMP="$BATS_TEST_TMPDIR/tmp"; mkdir -p "$NORMA_TMP"
+  git init -q "$repo"
+  printf 'secret' > "$BATS_TEST_TMPDIR/outside.txt"
+  ln -s "$BATS_TEST_TMPDIR/outside.txt" "$repo/app.py"
+  [ -L "$repo/app.py" ] || skip "this system cannot create symbolic links"
+  FILE_PATH=("app.py"); FILE_OLD=(''); FILE_MODE=("100644")
+  select_files "$repo" disk
+  [ "${#SEND_PATH[@]}" -eq 0 ]
+}
