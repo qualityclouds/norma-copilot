@@ -6,6 +6,7 @@ The first line on stdout is the port. /_stub/* paths control and read the stub.
 """
 import base64
 import json
+import socketserver
 import sys
 import threading
 import time
@@ -199,6 +200,11 @@ class Handler(BaseHTTPRequestHandler):
 
 class QuietServer(ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self):
+        # HTTPServer.server_bind calls socket.getfqdn, a reverse lookup that takes seconds on the macOS runners.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[0], self.server_address[1]
 
     def handle_error(self, request, client_address):
         pass

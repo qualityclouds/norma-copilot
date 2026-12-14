@@ -21,7 +21,8 @@ keychain_accepts() {
 
 keychain_read() { security find-generic-password -s "$NORMA_KEYCHAIN_SERVICE" -a "$1" -w 2> /dev/null; }
 
-keychain_clear() { printf 'delete-generic-password -s %s -a "%s"\n' "$NORMA_KEYCHAIN_SERVICE" "$1" | security -i > /dev/null 2>&1; }
+# An item that is not there makes security answer 44: the clear is done either way.
+keychain_clear() { printf 'delete-generic-password -s %s -a "%s"\n' "$NORMA_KEYCHAIN_SERVICE" "$1" | security -i > /dev/null 2>&1 || true; }
 
 # keychain_write NAME TEXT: fails when the value was not stored whole (the write is read back and compared).
 keychain_write() {

@@ -18,6 +18,8 @@ setup() {
   . "$ROOT/scripts/lib/credential_store.sh"
   # shellcheck source=../../scripts/lib/device_flow.sh
   . "$ROOT/scripts/lib/device_flow.sh"
+  # These tests never use the real Keychain of macOS: the file backend keeps each test apart.
+  secret_backend() { printf 'file'; }
   # token_post is replaced: the body is TOKEN_BODY and the status is TOKEN_STATUS.
   token_post() { printf '%s' "$TOKEN_BODY" > "$NORMA_TMP/token.body"; printf '%s' "$TOKEN_STATUS"; }
 }

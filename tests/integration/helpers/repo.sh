@@ -22,7 +22,7 @@ start_stub() {
   python3 -I "$REPO_ROOT_DIR/tests/stub/norma_stub.py" 0 > "$BATS_TEST_TMPDIR/stub.port" 2> /dev/null &
   STUB_PID=$!
   local i
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  for i in $(seq 1 100); do
     [ -s "$BATS_TEST_TMPDIR/stub.port" ] && break
     sleep 0.2
   done
