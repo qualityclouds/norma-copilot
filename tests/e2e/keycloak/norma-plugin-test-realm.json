@@ -1,0 +1,53 @@
+{
+  "realm": "norma-plugin-test",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "clientScopes": [
+    {
+      "name": "livecheck-plugin",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "livecheck-plugin-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "livecheck-plugin-api", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "norma-copilot-plugin",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocol": "openid-connect",
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true",
+        "oauth2.device.polling.interval": "5",
+        "oauth2.device.code.lifespan": "600"
+      },
+      "defaultClientScopes": ["profile", "email"],
+      "optionalClientScopes": ["offline_access", "livecheck-plugin"]
+    }
+  ],
+  "users": [
+    {
+      "username": "plugin-test-user",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "plugin-test-user@example.test",
+      "firstName": "Plugin",
+      "lastName": "Tester",
+      "realmRoles": ["offline_access"],
+      "credentials": [{ "type": "password", "value": "plugin-test-password", "temporary": false }]
+    }
+  ]
+}

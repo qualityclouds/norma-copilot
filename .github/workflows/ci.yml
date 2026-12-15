@@ -1,0 +1,364 @@
+name: ci
+
+# Same checks as the awesome-copilot intake, plus the tests of this repository.
+# ci-ok is the only required status check (see .github/rulesets/main.json).
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      copilot-cli-version:
+        description: "Copilot CLI version of the copilot-e2e job (a manual run never installs latest)"
+        type: string
+        default: "1.0.126"
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      awesome-copilot-ref:
+        description: "awesome-copilot commit to run the gates from (empty: main). The release pins the commit that passed on main."
+        type: string
+        default: ""
+      copilot-cli-version:
+        description: "Copilot CLI version to install (empty: latest). The release pins the version that passed on main."
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to check out and test (empty: the ref of the event). The release sets the moved tag of the signed commit."
+        type: string
+        default: ""
+      skip-plugin-gates:
+        description: "Admin override of the release (RELEASE_SKIP_PLUGIN_GATES): skip only the plugin-gates job."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VALLY_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  plugin-gates:
+    name: plugin-gates
+    if: ${{ !inputs.skip-plugin-gates }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Name the commit that the listing entry points to
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/plugin-gates
+        with:
+          awesome-copilot-ref: ${{ inputs.awesome-copilot-ref || 'main' }}
+          copilot-cli-version: ${{ inputs.copilot-cli-version || 'latest' }}
+          repo: ${{ github.repository }}
+          sha: ${{ inputs.ref && steps.head.outputs.sha || github.event.pull_request.head.sha || github.sha }}
+          log-artifact: plugin-gates-log${{ inputs.ref && '-signed' || '' }}
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      - name: Keep the pins of this passing run for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-pins${{ inputs.ref && '-signed' || '' }}
+          path: ${{ runner.temp }}/pins.json
+          if-no-files-found: error
+
+  marketplace-install:
+    name: marketplace-install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        run: |
+          npm i -g "@github/copilot@$CLI_VERSION"
+          echo "copilot cli version: $(copilot --version | head -1)"
+        env:
+          CLI_VERSION: ${{ inputs.copilot-cli-version || 'latest' }}
+      - name: Point the marketplace entry at this checkout
+        run: |
+          jq '.plugins[0].source = "./"' .github/plugin/marketplace.json > "$RUNNER_TEMP/marketplace.json"
+          mv "$RUNNER_TEMP/marketplace.json" .github/plugin/marketplace.json
+      - name: Install the plugin from the local marketplace
+        run: bash .github/scripts/install-and-check.sh "$GITHUB_WORKSPACE" "$(jq -r .version plugin.json)"
+
+  versions:
+    name: versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - run: bash .github/scripts/check-versions.sh
+
+  powershell:
+    name: powershell
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install PSScriptAnalyzer and Pester
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: PSScriptAnalyzer
+        run: |
+          $PSVersionTable.PSVersion
+          $findings = @('scripts', '.github/scripts' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings .github/PSScriptAnalyzerSettings.psd1 })
+          $findings | Format-Table RuleName, ScriptName, Line, Message -AutoSize | Out-String -Width 200
+          if ($findings.Count -gt 0) { throw "PSScriptAnalyzer reported $($findings.Count) finding(s)" }
+      - name: Pester
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          # Unit and ci tests only. The integration and e2e tests have their own jobs.
+          Invoke-Pester -Path tests/unit, tests/ci -CI
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: ShellCheck 0.12.0 (image pinned by digest)
+        run: |
+          git ls-files '*.sh' '*.bats' | xargs docker run --rm -v "$PWD:/mnt" -w /mnt \
+            koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 --severity=warning
+
+  bats:
+    name: bats (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Run bats
+        env:
+          # The real Keychain round trip of credential_store.bats runs on macOS only.
+          NORMA_TEST_KEYCHAIN: ${{ runner.os == 'macOS' && '1' || '' }}
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bash --version | head -1
+          # Unit and ci tests only. The integration and e2e tests have their own jobs.
+          bats -r tests/unit tests/ci
+
+  integration:
+    name: integration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        if: runner.os != 'Windows'
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Use a temporary keychain on macOS
+        if: runner.os == 'macOS'
+        run: |
+          keychain="$RUNNER_TEMP/integration.keychain-db"
+          security create-keychain -p test "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p test "$keychain"
+          security default-keychain -s "$keychain"
+          security list-keychains -d user -s "$keychain"
+      - name: Run the integration tests with bats
+        if: runner.os != 'Windows'
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bash --version | head -1
+          bats -r tests/integration
+      - name: Install Pester
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: Run the integration tests with Pester
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/integration -ExcludeTagFilter RequiresAdmin -CI
+      - name: Show the last error file of each hook run that failed
+        if: runner.os == 'Windows' && failure()
+        shell: powershell
+        run: |
+          Get-ChildItem -Path $env:TEMP -Recurse -Filter last-error.txt -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host $_.FullName; Get-Content -LiteralPath $_.FullName }
+      - name: Run the hook by hand to see why it answers an empty object
+        if: runner.os == 'Windows' && failure()
+        shell: powershell
+        run: |
+          $data = Join-Path $env:TEMP 'norma-diag'
+          $env:COPILOT_PLUGIN_DATA = Join-Path $data 'plugin-data'
+          $env:LOCALAPPDATA = $data
+          $json = '{"sessionId":"s1","cwd":"C:\\","toolName":"norma-live_check","toolArgs":{}}'
+          $json | & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/norma-hook.ps1 preToolUse
+          Write-Host "exit $LASTEXITCODE"
+          Get-ChildItem -Path $data -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName; if (-not $_.PSIsContainer) { Get-Content -LiteralPath $_.FullName } }
+          $probe = 'param() $m = New-Object System.IO.MemoryStream; [Console]::OpenStandardInput().CopyTo($m); "stdin bytes: " + $m.Length'
+          $json | & powershell -NoProfile -Command $probe
+          $env:NORMA_DIAG_JSON = $json
+          $diag = 'param() $ErrorActionPreference = "Stop"; $script:NormaRoot = (Get-Location).Path; foreach ($f in Get-ChildItem scripts/lib -Filter *.ps1) { . $f.FullName }; $o = ConvertFrom-Json $env:NORMA_DIAG_JSON; "tool: " + (Get-NormaField $o @("toolName")); "refused: " + (Test-NormaRefusedTool ([string](Get-NormaField $o @("toolName"))))'
+          & powershell -NoProfile -Command $diag
+          Write-Host (Get-Command git -All | Out-String)
+          $PSVersionTable.PSVersion.ToString()
+      - name: Run the machine policy test (the runner is an administrator)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/integration -TagFilter RequiresAdmin -CI
+
+  keycloak-e2e:
+    name: keycloak-e2e
+    runs-on: ubuntu-latest
+    env:
+      NORMA_E2E_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Start Keycloak 26.4.7 with the test realm
+        run: |
+          docker compose -f tests/e2e/keycloak/compose.yml up -d
+          echo "NORMA_E2E_KEYCLOAK=$(bash tests/e2e/keycloak/keycloak-url.sh)" >> "$GITHUB_ENV"
+          bash tests/e2e/keycloak/wait-for-keycloak.sh
+      - name: Run the device flow tests with bats
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bats tests/e2e/keycloak
+      - name: Run the device flow tests with Pester on PowerShell 7
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/e2e/keycloak -CI
+      - name: Keycloak log
+        if: failure()
+        run: docker compose -f tests/e2e/keycloak/compose.yml logs --no-color keycloak | tail -n 100
+      - name: Stop Keycloak
+        if: always()
+        run: docker compose -f tests/e2e/keycloak/compose.yml down -v
+
+  copilot-e2e:
+    # Real Copilot CLI with scenarios A, B and C. It runs by hand (workflow_dispatch) and never blocks ci-ok:
+    # it needs the secret COPILOT_E2E_TOKEN (a GitHub token that may use Copilot) and the model answers are not deterministic.
+    name: copilot-e2e (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        shell: bash
+        run: |
+          npm i -g "@github/copilot@$CLI_VERSION"
+          echo "copilot cli version: $(copilot --version | head -1)"
+        env:
+          CLI_VERSION: ${{ inputs.copilot-cli-version }}
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Scenarios A, B and C on macOS and Linux
+        if: runner.os != 'Windows'
+        run: bash tests/e2e/copilot-cli/run-linux-copilot.sh A B C
+        env:
+          COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
+      - name: Scenarios A, B and C on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tests/e2e/copilot-cli/Invoke-CopilotE2E.ps1 -Scenario A, B, C
+        env:
+          COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats, integration, keycloak-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fail unless every job succeeded
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          SKIP_PLUGIN_GATES: ${{ inputs.skip-plugin-gates }}
+        run: bash .github/scripts/ci-ok.sh

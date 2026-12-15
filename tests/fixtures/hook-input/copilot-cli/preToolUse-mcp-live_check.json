@@ -1,0 +1,1 @@
+{"sessionId":"00000000-0000-4000-8000-000000000001","timestamp":1700000000000,"cwd":"C:\\work\\demo","toolCallId":"call_0002","toolName":"norma-live_check","toolArgs":{"files":[{"file_name":"c.py","content":"print(7)"}]}}

@@ -1,0 +1,72 @@
+Content-Type: multipart/form-data; boundary=------------------------fy4O5yyEzzOCxvNcr7iJHv
+
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="hook_format"
+
+camelCase
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="hook_call_id"
+
+c76cc5b54667561867ed5be5968c8457
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="client_session_id"
+
+sample-session
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="turn_id"
+
+e943920c3ee83fd9bc4e0a5ca8edd2a8
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="stop_hook_active"
+
+false
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="tool_call_id"
+
+
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="client"
+
+unknown
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="plugin_version"
+
+0.1.0
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="os"
+
+linux
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="installation_id"
+
+c935c45522f098f551e92bf81bcaff81
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="model"
+
+unknown
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="remote_url"
+
+https://github.com/acme/demo.git
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="index"
+
+0
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="path"
+
+app.py
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="new"; filename="f0"
+Content-Type: application/octet-stream
+
+print(2)
+TOKEN = "sample-value"
+
+--------------------------fy4O5yyEzzOCxvNcr7iJHv
+Content-Disposition: form-data; name="base"; filename="f0"
+Content-Type: application/octet-stream
+
+print(1)
+
+--------------------------fy4O5yyEzzOCxvNcr7iJHv--

@@ -1,0 +1,11 @@
+# F-68: documentation and data files are not checked. Rules are glob patterns on the file name.
+# Case does not matter. The last rule that matches decides. A rule that starts with ! keeps the file.
+*.md
+*.markdown
+*.rst
+*.adoc
+*.txt
+!requirements*.txt
+!constraints*.txt
+*.csv
+*.tsv

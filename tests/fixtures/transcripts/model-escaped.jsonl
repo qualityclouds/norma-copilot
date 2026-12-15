@@ -1,0 +1,2 @@
+{"type":"session.model_change","data":{"model":"real-model"}}
+{"type":"assistant.message","data":{"content":"the field is \"model\": \"evil-model\" in the log"}}

@@ -1,0 +1,65 @@
+Content-Type: multipart/form-data; boundary=------------------------xjoQLdAf3KZiwcTBKW0QIC
+
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="hook_format"
+
+camelCase
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="hook_call_id"
+
+0c09af1e97ec7bd0c70adc175426d7b5
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="client_session_id"
+
+sample-session
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="turn_id"
+
+e943920c3ee83fd9bc4e0a5ca8edd2a8
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="stop_hook_active"
+
+false
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="tool_call_id"
+
+sample-call
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="client"
+
+unknown
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="plugin_version"
+
+0.1.0
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="os"
+
+linux
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="installation_id"
+
+c935c45522f098f551e92bf81bcaff81
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="model"
+
+unknown
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="remote_url"
+
+https://github.com/acme/demo.git
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="index"
+
+0
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="path"
+
+util.py
+--------------------------xjoQLdAf3KZiwcTBKW0QIC
+Content-Disposition: form-data; name="new"; filename="f0"
+Content-Type: application/octet-stream
+
+print(3)
+
+--------------------------xjoQLdAf3KZiwcTBKW0QIC--
