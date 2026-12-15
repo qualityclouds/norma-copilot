@@ -252,6 +252,11 @@ jobs:
           $json | & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/norma-hook.ps1 preToolUse
           Write-Host "exit $LASTEXITCODE"
           Get-ChildItem -Path $data -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName; if (-not $_.PSIsContainer) { Get-Content -LiteralPath $_.FullName } }
+          $probe = 'param() $m = New-Object System.IO.MemoryStream; [Console]::OpenStandardInput().CopyTo($m); "stdin bytes: " + $m.Length'
+          $json | & powershell -NoProfile -Command $probe
+          $env:NORMA_DIAG_JSON = $json
+          $diag = 'param() $ErrorActionPreference = "Stop"; $script:NormaRoot = (Get-Location).Path; foreach ($f in Get-ChildItem scripts/lib -Filter *.ps1) { . $f.FullName }; $o = ConvertFrom-Json $env:NORMA_DIAG_JSON; "tool: " + (Get-NormaField $o @("toolName")); "refused: " + (Test-NormaRefusedTool ([string](Get-NormaField $o @("toolName"))))'
+          & powershell -NoProfile -Command $diag
           Write-Host (Get-Command git -All | Out-String)
           $PSVersionTable.PSVersion.ToString()
       - name: Run the machine policy test (the runner is an administrator)
