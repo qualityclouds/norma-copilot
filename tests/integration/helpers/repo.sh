@@ -18,8 +18,11 @@ make_repo() {
   printf '%s' "$repo"
 }
 
+# python_cmd: python3, or python where python3 is only a launcher stub (Windows).
+python_cmd() { if python3 -c '' > /dev/null 2>&1; then printf python3; else printf python; fi; }
+
 start_stub() {
-  python3 -I "$REPO_ROOT_DIR/tests/stub/norma_stub.py" 0 > "$BATS_TEST_TMPDIR/stub.port" 2> /dev/null &
+  "$(python_cmd)" -I "$REPO_ROOT_DIR/tests/stub/norma_stub.py" 0 > "$BATS_TEST_TMPDIR/stub.port" 2> /dev/null &
   STUB_PID=$!
   local i
   for i in $(seq 1 100); do
