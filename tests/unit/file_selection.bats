@@ -2,6 +2,7 @@
 # Unit tests of file_selection.sh: the F-68 name rules and the batches (tests/cases/batches.json).
 
 setup() {
+  jq() { command jq -b "$@"; } # on Windows jq writes CRLF unless it runs in binary mode
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   NORMA_ROOT=$ROOT
   # shellcheck source=../../scripts/lib/file_selection.sh

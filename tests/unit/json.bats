@@ -2,6 +2,7 @@
 # Unit tests of json.sh and of the escape of output.sh with tests/cases/json-strings.json.
 
 setup() {
+  jq() { command jq -b "$@"; } # on Windows jq writes CRLF unless it runs in binary mode
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # shellcheck source=../../scripts/lib/output.sh
   . "$ROOT/scripts/lib/output.sh"
