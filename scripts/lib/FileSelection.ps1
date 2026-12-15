@@ -89,7 +89,7 @@ function Read-NormaBlobSet {
         elseif ($line -match ' blob \d+$') { $blobs[$unique[$i]] = Limit-NormaPart (Read-NormaBlob $Root $unique[$i]) }
         else { $blobs[$unique[$i]] = $null }
     }
-    Read-NormaBlobContent $Root $small $blobs
+    Read-NormaBlobContent -Root $Root -Small $small -Blobs $blobs
     return $blobs
 }
 

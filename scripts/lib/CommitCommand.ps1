@@ -168,7 +168,7 @@ function Test-NormaCommitSubcommand {
     for ($hop = 0; $hop -lt 5; $hop++) {
         if ($Name -ceq 'commit') { return @{ IsCommit = $true; ViaAlias = ($hop -gt 0) } }
         if ($Name -notmatch '^[A-Za-z0-9_.-]+$') { return $null }
-        $expansion = Get-NormaAliasExpansion $Name $Aliases $RepoPath
+        $expansion = Get-NormaAliasExpansion -Name $Name -Aliases $Aliases -RepoPath $RepoPath
         if (-not $expansion) { return $null }
         if ($expansion -match '(^|[^A-Za-z0-9_-])commit($|[^A-Za-z0-9_-])') { return @{ IsCommit = $true; ViaAlias = $true } }
         if ($expansion.StartsWith('!')) { return $null }
@@ -185,7 +185,7 @@ function Get-NormaCommitSegment {
     if ($null -eq $gitWords) { return $null }
     $global = Read-NormaGitGlobal $gitWords
     if ($global.Index -ge $gitWords.Count) { return $null }
-    $sub = Test-NormaCommitSubcommand $gitWords[$global.Index] $global.Aliases $global.RepoPath
+    $sub = Test-NormaCommitSubcommand -Name $gitWords[$global.Index] -Aliases $global.Aliases -RepoPath $global.RepoPath
     if ($null -eq $sub) { return $null }
     if ($sub.ViaAlias) { return @{ RepoPath = $global.RepoPath; Plain = $false } }
     $options = @($gitWords | Select-Object -Skip ($global.Index + 1))

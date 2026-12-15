@@ -62,14 +62,14 @@ function Request-NormaDeviceCode {
     $deviceCode = Get-NormaPlainToken $body.device_code
     $userCode = Get-NormaPlainToken $body.user_code
     if (-not $deviceCode -or -not $userCode) { return $null }
-    $verify = Get-NormaSafeUri $body.verification_uri $Config.Issuer ($Config.Issuer + '/device')
+    $verify = Get-NormaSafeUri -Value $body.verification_uri -Issuer $Config.Issuer -Default ($Config.Issuer + '/device')
     $now = Get-NormaNow
     $state = @{
         device_code = $deviceCode; user_code = $userCode; verification_uri = $verify
         interval = (Get-NormaServerNumber $body.interval 5); expires_at = $now + (Get-NormaServerNumber $body.expires_in 600); last_poll = $now
     }
     Save-NormaDeviceState $Config.Issuer $state
-    $complete = Get-NormaSafeUri $body.verification_uri_complete $Config.Issuer $verify
+    $complete = Get-NormaSafeUri -Value $body.verification_uri_complete -Issuer $Config.Issuer -Default $verify
     [void](Open-NormaBrowser $complete $Config.Issuer)
     return $state
 }
