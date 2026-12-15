@@ -74,8 +74,8 @@ function Get-NormaTurnId {
 function Invoke-NormaAgentStop {
     param($Context)
     # The reads that do not need the top folder start first, so that the four git calls run at the same time.
-    $dirtyCall = Start-NormaDirtyFile $Context.Cwd
-    $modesCall = Start-NormaTrackedMode $Context.Cwd
+    $dirtyCall = Request-NormaDirtyFile $Context.Cwd
+    $modesCall = Request-NormaTrackedMode $Context.Cwd
     $repository = Get-NormaRepository $Context.Cwd
     if (-not $repository -or -not $repository.RemoteUrl) {
         # A started git that nobody waits for is never stopped, and it keeps the pipes of the hook open.

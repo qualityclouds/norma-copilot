@@ -33,11 +33,11 @@ function Get-NormaGitPath {
 
 function Invoke-NormaGit {
     param([string]$WorkDir, [string[]]$Arguments, [int]$TimeoutSec = 10, [string]$StdinText = $null)
-    return Complete-NormaGit (Start-NormaGit -WorkDir $WorkDir -Arguments $Arguments -TimeoutSec $TimeoutSec -StdinText $StdinText)
+    return Complete-NormaGit (Request-NormaGit -WorkDir $WorkDir -Arguments $Arguments -TimeoutSec $TimeoutSec -StdinText $StdinText)
 }
 
 # Starts git and returns at once, so that independent reads run at the same time. Complete-NormaGit gives the result.
-function Start-NormaGit {
+function Request-NormaGit {
     param([string]$WorkDir, [string[]]$Arguments, [int]$TimeoutSec = 10, [string]$StdinText = $null)
     $limit = [math]::Min($TimeoutSec, (Get-NormaSecondsLeft))
     $gitPath = Get-NormaGitPath
@@ -52,7 +52,7 @@ function Start-NormaGit {
     $info.RedirectStandardError = $true
     $info.RedirectStandardInput = ($null -ne $StdinText)
     $info.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
-    return Start-NormaGitProcess -Info $info -LimitSec $limit -StdinText $StdinText
+    return Open-NormaGitProcess -Info $info -LimitSec $limit -StdinText $StdinText
 }
 
 # Writes the text to the stdin of git within the limit: a git that never reads its stdin must not block the hook.
@@ -73,7 +73,7 @@ function Wait-NormaGitOutput {
     [void]$Errors.Wait(500)
 }
 
-function Start-NormaGitProcess {
+function Open-NormaGitProcess {
     param($Info, [double]$LimitSec, [string]$StdinText)
     $script:NormaGitHung = $true
     if ($LimitSec -le 0) { return @{ Result = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } } }
@@ -128,7 +128,7 @@ function Get-NormaGitText {
 }
 
 # The URL without the user and password of an http(s) remote (the scp-like ssh form stays).
-function Remove-NormaRemoteCredential {
+function Get-NormaRemoteWithoutCredential {
     param([string]$Url)
     if (-not $Url) { return $Url }
     return ($Url -replace '^(?i)(https?://)[^/@]*@', '$1')
@@ -145,8 +145,8 @@ function Get-NormaCallText {
 function Get-NormaRepository {
     param([string]$Cwd)
     if (-not $Cwd -or -not (Test-Path -LiteralPath $Cwd -PathType Container)) { return $null }
-    $rootCall = Start-NormaGit $Cwd @('rev-parse', '--show-toplevel')
-    $originCall = Start-NormaGit $Cwd @('remote', 'get-url', 'origin')
+    $rootCall = Request-NormaGit $Cwd @('rev-parse', '--show-toplevel')
+    $originCall = Request-NormaGit $Cwd @('remote', 'get-url', 'origin')
     $root = Get-NormaCallText $rootCall
     $remote = Get-NormaCallText $originCall
     if (-not $root) { return $null }
@@ -154,18 +154,18 @@ function Get-NormaRepository {
         $first = Get-NormaGitText $root @('remote')
         if ($first) { $remote = Get-NormaGitText $root @('remote', 'get-url', @($first -split "`n")[0].Trim()) }
     }
-    return @{ Root = $root; RemoteUrl = (Remove-NormaRemoteCredential $remote) }
+    return @{ Root = $root; RemoteUrl = (Get-NormaRemoteWithoutCredential $remote) }
 }
 
 # The paths of porcelain v1 are relative to the top folder of the repository, whatever the folder where git runs.
-function Start-NormaDirtyFile {
+function Request-NormaDirtyFile {
     param([string]$WorkDir)
-    return Start-NormaGit $WorkDir @('status', '--porcelain=v1', '-z', '--untracked-files=no')
+    return Request-NormaGit $WorkDir @('status', '--porcelain=v1', '-z', '--untracked-files=no')
 }
 
 function Get-NormaDirtyFile {
     param([string]$Root, $Call = $null)
-    if ($null -eq $Call) { $Call = Start-NormaDirtyFile $Root }
+    if ($null -eq $Call) { $Call = Request-NormaDirtyFile $Root }
     $result = Complete-NormaGit $Call
     if ($result.ExitCode -ne 0) { return @() }
     $entries = (ConvertFrom-NormaGitByte $result.Bytes) -split "`0"
@@ -198,15 +198,15 @@ function Get-NormaStagedFile {
     return $files
 }
 
-function Start-NormaTrackedMode {
+function Request-NormaTrackedMode {
     param([string]$WorkDir)
-    return Start-NormaGit $WorkDir @('ls-files', '-s', '-z', '--full-name')
+    return Request-NormaGit $WorkDir @('ls-files', '-s', '-z', '--full-name')
 }
 
 function Get-NormaTrackedMode {
     param([string]$Root, $Call = $null)
     $modes = @{}
-    if ($null -eq $Call) { $Call = Start-NormaTrackedMode $Root }
+    if ($null -eq $Call) { $Call = Request-NormaTrackedMode $Root }
     $result = Complete-NormaGit $Call
     if ($result.ExitCode -ne 0) { return $modes }
     foreach ($entry in ((ConvertFrom-NormaGitByte $result.Bytes) -split "`0")) {

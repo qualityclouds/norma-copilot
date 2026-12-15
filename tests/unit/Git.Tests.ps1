@@ -26,9 +26,9 @@ Describe 'Invoke-NormaGit' {
     }
 }
 
-Describe 'Remove-NormaRemoteCredential' {
+Describe 'Get-NormaRemoteWithoutCredential' {
     It 'removes the credentials of an http remote and keeps the rest' {
         $cases = Get-Content -LiteralPath (Join-Path $Root 'tests\cases\remote-urls.json') -Raw | ConvertFrom-Json
-        foreach ($case in $cases) { Remove-NormaRemoteCredential $case.remote | Should -BeExactly $case.want -Because $case.name }
+        foreach ($case in $cases) { Get-NormaRemoteWithoutCredential $case.remote | Should -BeExactly $case.want -Because $case.name }
     }
 }
