@@ -137,7 +137,7 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\"}"
   sleep 1.2
   run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\",\"stop_hook_active\":true}"
-  [[ $(final_line) == '{"decision":"block","reason":"Norma found a hardcoded secret in app.py. Remove it."}' ]]
+  [[ $(final_line) == '{"decision": "block", "reason": "Norma found a hardcoded secret in app.py. Remove it."}' ]]
   entry=$(stub_log | jq -c '[.[] | select(.kind == "hook")][-1]')
   [ -n "$(jq -r '.fields[] | select(.[0] == "turn_id") | .[1]' <<< "$entry")" ]
   [ "$(jq -r '.fields[] | select(.[0] == "stop_hook_active") | .[1]' <<< "$entry")" = true ]
