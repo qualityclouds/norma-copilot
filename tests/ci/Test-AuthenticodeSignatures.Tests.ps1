@@ -140,7 +140,10 @@ Describe 'Test-AuthenticodeSignatures' {
     }
 
     It 'requires the expected thumbprint' {
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:Checker -Path $script:Dir 2>&1
-        $LASTEXITCODE | Should -Not -Be 0
+        # No 2>&1: under ErrorActionPreference Stop the stderr text of a native command is thrown as an exception.
+        $errors = Join-Path $script:Dir 'checker-errors.txt'
+        $process = Start-Process -FilePath 'powershell.exe' -Wait -PassThru -NoNewWindow -RedirectStandardError $errors -RedirectStandardOutput (Join-Path $script:Dir 'checker-output.txt') `
+            -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $script:Checker + '"'), '-Path', ('"' + $script:Dir + '"')
+        $process.ExitCode | Should -Not -Be 0
     }
 }
