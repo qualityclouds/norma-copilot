@@ -16,7 +16,7 @@ die() {
 
 find_run() {
   local sha="$1" run
-  run="$(gh run list --workflow ci.yml --branch main --commit "$sha" --status success \
+  run="$(gh run list --workflow ci.yml --branch main --event push --commit "$sha" --status success \
     --json databaseId --jq '.[0].databaseId // empty')" || die "cannot list the ci runs of $sha"
   [ -n "$run" ] || die "no passing ci run on main for commit $sha"
   echo "$run"

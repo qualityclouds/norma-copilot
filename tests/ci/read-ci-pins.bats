@@ -7,10 +7,11 @@ setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   SCRIPT="$ROOT/.github/scripts/read-ci-pins.sh"
   STUBS="$(mktemp -d)"
-  export STUB_RUN=4242 STUB_PINS="{\"awesome_copilot_sha\":\"$SHA40\",\"copilot_cli_version\":\"1.0.4\"}"
+  export STUB_ARGS_FILE="$STUBS/list-args" STUB_RUN=4242 STUB_PINS="{\"awesome_copilot_sha\":\"$SHA40\",\"copilot_cli_version\":\"1.0.4\"}"
   cat > "$STUBS/gh" << 'STUB'
 #!/usr/bin/env bash
 if [ "$1 $2" = "run list" ]; then
+  echo "$*" > "$STUB_ARGS_FILE"
   [ -n "$STUB_RUN" ] && echo "$STUB_RUN"
   exit 0
 fi
@@ -68,4 +69,10 @@ teardown() {
   run bash "$SCRIPT"
   [ "$status" -eq 1 ]
   [[ "$output" == *"usage"* ]]
+}
+
+@test "lists only the push runs on main" {
+  run bash "$SCRIPT" "$SHA40"
+  [ "$status" -eq 0 ]
+  grep -q -- "--branch main --event push" "$STUB_ARGS_FILE"
 }
