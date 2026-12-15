@@ -10,7 +10,7 @@ setup() {
   CREDENTIAL=''
   read_credential() { printf '%s' "$CREDENTIAL"; }
   read_when_unchecked() { printf 'allow'; }
-  status_server_line() { printf 'Norma server: SERVER-LINE'; }
+  status_server_line() { printf 'Norma server: SERVER-LINE %s' "${1:-}"; }
   repository() { NORMA_REMOTE=$REMOTE_FOR_TEST; [ -n "$REMOTE_FOR_TEST" ]; }
 }
 
@@ -43,4 +43,13 @@ setup() {
   REMOTE_FOR_TEST=''
   run handle_status
   [[ $output != *SECRET* ]]
+}
+
+@test "status gives the remote to the server line, and nothing when there is no remote" {
+  REMOTE_FOR_TEST=https://github.com/acme/demo.git
+  run handle_status
+  [[ $output == *'Norma server: SERVER-LINE https://github.com/acme/demo.git'* ]]
+  REMOTE_FOR_TEST=''
+  run handle_status
+  [[ $output != *'SERVER-LINE https'* ]]
 }

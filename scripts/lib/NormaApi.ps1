@@ -115,10 +115,12 @@ function Get-NormaStatusToken {
 
 # Asks the status endpoint once; the answer is the status code and the text, or $null when the call fails.
 function Invoke-NormaStatusRequest {
-    param($Config, $Token, $Limit)
+    param($Config, $Token, $Limit, [string]$RemoteUrl = '')
     try {
         $client = Get-NormaHttpClient $Limit
-        $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, ($Config.ApiBase + '/api/v1/plugin/copilot/status'))
+        $uri = $Config.ApiBase + '/api/v1/plugin/copilot/status'
+        if ($RemoteUrl) { $uri += '?remote_url=' + [uri]::EscapeDataString($RemoteUrl) }
+        $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, $uri)
         $request.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $Token)
         $response = $client.SendAsync($request).Result
         $body = $response.Content.ReadAsStringAsync().Result
@@ -130,12 +132,12 @@ function Invoke-NormaStatusRequest {
 }
 
 function Get-NormaServerLine {
-    param($Config)
+    param($Config, [string]$RemoteUrl = '')
     $token = Get-NormaStatusToken $Config
     if (-not $token) { return 'Norma server: not asked (not logged in)' }
     $limit = [math]::Min(10, (Get-NormaSecondsLeft))
     if ($limit -le 0) { return 'Norma server: not available' }
-    $answer = Invoke-NormaStatusRequest -Config $Config -Token $token -Limit $limit
+    $answer = Invoke-NormaStatusRequest -Config $Config -Token $token -Limit $limit -RemoteUrl $RemoteUrl
     if (-not $answer) { return 'Norma server: not available' }
     $text = ($answer.Body -replace '[\r\n]', '').Trim()
     if ($answer.Code -eq 200) { return 'Norma server: ' + $text.Substring(0, [math]::Min(300, $text.Length)) }

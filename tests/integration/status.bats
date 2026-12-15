@@ -33,6 +33,7 @@ run_status() { run bash -c 'cd "$1" && bash "$2/scripts/norma-hook.sh" status' _
   [[ $output == *'Norma server: {"account":"dev@example.com","organization":"Acme"}'* ]]
   [ "$(stub_log | jq '[.[] | select(.kind == "status")] | length')" -ge 1 ]
   [[ $(stub_log | jq -r '[.[] | select(.kind == "status")][0].token') == access-* ]]
+  [ "$(stub_log | jq -r '[.[] | select(.kind == "status")][0].remote_url')" = https://github.com/acme/demo.git ]
 }
 
 @test "status refreshes an expired token before it asks" {

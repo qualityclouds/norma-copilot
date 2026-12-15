@@ -32,5 +32,6 @@ Describe 'norma-hook.ps1 status' -Tag 'Integration' {
         $result = Invoke-NormaScript $Stub 'status' @{} $Data
         ($result.Output -join "`n") | Should -BeLike '*Norma login: logged in*Norma server: {"account":"dev@example.com","organization":"Acme"}*'
         @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'status' }).Count | Should -Be 1
+        @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'status' })[0].remote_url | Should -BeLike 'https://*'  # the status command runs in the current folder, not in $Repo
     }
 }

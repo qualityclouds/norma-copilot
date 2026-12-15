@@ -2,7 +2,7 @@
 BeforeAll {
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $Root 'scripts\lib\HookCheck.ps1')
-    function Get-NormaServerLine { param($Config) return 'Norma server: SERVER-LINE' }
+    function Get-NormaServerLine { param($Config, $RemoteUrl) $script:ServerRemote = $RemoteUrl; return 'Norma server: SERVER-LINE' }
     function Get-NormaRepository { param($Cwd) return $script:FakeRemote }
     function Read-NormaCredential { param($Issuer) return $script:FakeCredential }
     function Read-NormaWhenUnchecked { return 'allow' }
@@ -28,5 +28,15 @@ Describe 'Invoke-NormaStatus' {
         $text | Should -BeLike '*Norma login: logged in*'
         $text | Should -BeLike '*Repository remote: none*'
         $text | Should -Not -BeLike '*SECRET*'
+    }
+
+    It 'gives the remote to the server line, and an empty one when there is no remote' {
+        $script:FakeCredential = $null
+        $script:FakeRemote = [pscustomobject]@{ RemoteUrl = 'https://github.com/acme/demo.git' }
+        [void](Invoke-NormaStatus $Context)
+        $script:ServerRemote | Should -BeExactly 'https://github.com/acme/demo.git'
+        $script:FakeRemote = $null
+        [void](Invoke-NormaStatus $Context)
+        $script:ServerRemote | Should -BeExactly ''
     }
 }

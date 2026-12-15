@@ -10,6 +10,7 @@ import socketserver
 import sys
 import threading
 import time
+import urllib.parse
 from email.parser import BytesParser
 from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -93,7 +94,8 @@ class Handler(BaseHTTPRequestHandler):
     def status(self):
         token = (self.headers.get("Authorization") or "").replace("Bearer ", "")
         valid = self.accepts(token)
-        self.record("status", token=token)
+        remote_url = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("remote_url", [""])[0]
+        self.record("status", token=token, remote_url=remote_url)
         if STATE["config"].get("status_mode") == "500":
             return self.send(500, "boom")
         if not valid:

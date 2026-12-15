@@ -53,8 +53,9 @@ function Resolve-NormaResult {
 
 function Invoke-NormaStatus {
     param($Context)
-    $server = Get-NormaServerLine $Context.Config
     $remote = Get-NormaRepository $Context.Cwd
+    $remoteUrl = $(if ($remote -and $remote.RemoteUrl) { $remote.RemoteUrl } else { '' })
+    $server = Get-NormaServerLine -Config $Context.Config -RemoteUrl $remoteUrl
     $credential = Read-NormaCredential $Context.Config.Issuer
     $login = if ($credential) { 'logged in' } else { 'not logged in' }
     return @(
