@@ -22,3 +22,20 @@ Describe 'Get-NormaCommitForm' {
         Test-NormaGitCommit 'git -C x commit -m y' | Should -BeTrue
     }
 }
+
+Describe 'git aliases that stand for commit' {
+    It 'treats an alias of the git config as a commit that is not plain' {
+        $repo = Join-Path $TestDrive 'repo'
+        git init -q $repo
+        git -C $repo config alias.ci commit
+        git -C $repo config alias.cm 'ci -v'
+        git -C $repo config alias.st status
+        . (Join-Path $Root 'scripts\lib\Git.ps1')
+        foreach ($sub in 'ci', 'cm') {
+            $form = Get-NormaCommitForm "git -C `"$repo`" $sub -m x"
+            $form.IsCommit | Should -BeTrue
+            $form.IsPlain | Should -BeFalse
+        }
+        (Get-NormaCommitForm "git -C `"$repo`" st").IsCommit | Should -BeFalse
+    }
+}

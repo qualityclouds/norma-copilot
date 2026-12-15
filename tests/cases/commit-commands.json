@@ -70,5 +70,10 @@
   {"name": "zsh -c wrapper", "command": "zsh -c 'git commit -am x'", "isCommit": true, "isPlain": false, "repoPath": ""},
   {"name": "pwsh -Command wrapper", "command": "pwsh -Command \"git commit -m x\"", "isCommit": true, "isPlain": false, "repoPath": ""},
   {"name": "GIT_NAMESPACE before git", "command": "GIT_NAMESPACE=ns git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
-  {"name": "GIT_OBJECT_DIRECTORY before git", "command": "GIT_OBJECT_DIRECTORY=/tmp/o git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""}
+  {"name": "GIT_OBJECT_DIRECTORY before git", "command": "GIT_OBJECT_DIRECTORY=/tmp/o git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "alias given with -c", "command": "git -c alias.ci=commit ci -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "alias given with -c holds commit options", "command": "git -c alias.cm='commit -a' cm -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "shell alias given with -c", "command": "git -c 'alias.go=!git commit -m x' go", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "alias given with -c that is not a commit", "command": "git -c alias.st=status st", "isCommit": false, "isPlain": false, "repoPath": ""},
+  {"name": "alias of an alias given with -c", "command": "git -c alias.ci=commit -c alias.cm=ci cm -m x", "isCommit": true, "isPlain": false, "repoPath": ""}
 ]

@@ -24,3 +24,22 @@ setup() {
   done < <(jq -c '.[]' "$ROOT/tests/cases/commit-commands.json")
   [ "$failures" -eq 0 ]
 }
+
+@test "an alias of the git config that stands for commit is a commit that is not plain" {
+  local repo="$BATS_TEST_TMPDIR/repo"
+  git init -q "$repo"
+  git -C "$repo" config alias.ci commit
+  git -C "$repo" config alias.cm 'ci -v'
+  git -C "$repo" config alias.sh '!f() { git commit "$@"; }; f'
+  git -C "$repo" config alias.st status
+  local command
+  for command in 'ci -m x' 'cm -m x' 'sh -m x'; do
+    commit_form "git -C $repo $command"
+    [ "$NORMA_IS_COMMIT" = 1 ]
+    [ "$NORMA_IS_PLAIN" = 0 ]
+  done
+  commit_form "git -C $repo st"
+  [ "$NORMA_IS_COMMIT" = 0 ]
+  commit_form "git -C $repo unknown-thing"
+  [ "$NORMA_IS_COMMIT" = 0 ]
+}

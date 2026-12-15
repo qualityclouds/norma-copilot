@@ -84,17 +84,56 @@ join_repo_path() {
 git_global_option() {
   case ${words[$i]} in
     -C) NORMA_SEG_REPO=$(join_repo_path "$NORMA_SEG_REPO" "${words[$((i + 1))]:-}"); i=$((i + 2)) ;;
-    -c) i=$((i + 2)) ;;
+    -c) remember_alias "${words[$((i + 1))]:-}"; i=$((i + 2)) ;;
     --git-dir | --work-tree | --namespace | --exec-path | --config-env | --super-prefix) NORMA_SEG_PLAIN=0; i=$((i + 2)) ;;
     --git-dir=* | --work-tree=* | --namespace=* | --exec-path=* | --config-env=* | --super-prefix=*) NORMA_SEG_PLAIN=0; i=$((i + 1)) ;;
     *) i=$((i + 1)) ;;
   esac
 }
 
+# remember_alias NAME=VALUE: keeps a git -c alias.<name>=<value> option; the command is then never plain.
+remember_alias() {
+  case $1 in [Aa][Ll][Ii][Aa][Ss].*=*) ;; *) return 0 ;; esac
+  NORMA_SEG_PLAIN=0
+  NORMA_SEG_ALIASES+="${1#*.}"$'\n'
+}
+
+# alias_expansion NAME: prints what the alias stands for: a -c option of this command first, then the git config.
+alias_expansion() {
+  local line name lower
+  lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  while IFS= read -r line; do
+    name=$(printf '%s' "${line%%=*}" | tr '[:upper:]' '[:lower:]')
+    if [ "$name" = "$lower" ]; then printf '%s' "${line#*=}"; return 0; fi
+  done <<< "$NORMA_SEG_ALIASES"
+  if declare -F run_git > /dev/null; then run_git "${NORMA_SEG_REPO:-.}" config --get "alias.$1" 2> /dev/null; return 0; fi
+  git -C "${NORMA_SEG_REPO:-.}" config --get "alias.$1" 2> /dev/null
+  return 0
+}
+
+# commit_subcommand WORD: succeeds for commit and for an alias that expands to a commit (then NORMA_SEG_VIA_ALIAS=1).
+# An alias that runs a shell command (!...) counts when that command holds the word commit.
+commit_subcommand() {
+  local name=$1 hops=0 expansion re='(^|[^A-Za-z0-9_-])commit($|[^A-Za-z0-9_-])'
+  NORMA_SEG_VIA_ALIAS=0
+  while [ "$hops" -lt 5 ]; do
+    [ "$name" != commit ] || return 0
+    case $name in '' | -* | *[!A-Za-z0-9_.-]*) return 1 ;; esac
+    expansion=$(alias_expansion "$name")
+    [ -n "$expansion" ] || return 1
+    NORMA_SEG_VIA_ALIAS=1
+    if [[ $expansion =~ $re ]]; then return 0; fi
+    [[ $expansion != '!'* ]] || return 1
+    name=${expansion%%[[:space:]]*}
+    hops=$((hops + 1))
+  done
+  return 1
+}
+
 # commit_segment WORD...: sets NORMA_SEG_COMMIT (0 or 1), NORMA_SEG_PLAIN (0 or 1) and NORMA_SEG_REPO.
 commit_segment() {
   local i=0 name words=("$@") plain=1
-  NORMA_SEG_COMMIT=0; NORMA_SEG_PLAIN=1; NORMA_SEG_REPO=''
+  NORMA_SEG_COMMIT=0; NORMA_SEG_PLAIN=1; NORMA_SEG_REPO=''; NORMA_SEG_ALIASES=''
   while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
     env_assignment_plain "${words[$i]}" || plain=0
     i=$((i + 1))
@@ -105,8 +144,9 @@ commit_segment() {
   [ "$name" = git ] || return 0
   i=$((i + 1))
   while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} == -* ]]; do git_global_option; done
-  [ "${words[$i]:-}" = commit ] || return 0
+  commit_subcommand "${words[$i]:-}" || return 0
   NORMA_SEG_COMMIT=1; [ "$plain" = 1 ] || NORMA_SEG_PLAIN=0
+  [ "$NORMA_SEG_VIA_ALIAS" = 0 ] || { NORMA_SEG_PLAIN=0; return 0; }
   commit_options_plain "${words[@]:$((i + 1))}" || NORMA_SEG_PLAIN=0
 }
 
@@ -185,7 +225,7 @@ short_cluster() {
 commit_form() {
   local tok current=() segments=0
   NORMA_IS_COMMIT=0; NORMA_IS_PLAIN=0; NORMA_REPO_PATH=''
-  case $1 in *commit*) ;; *) return 0 ;; esac
+  case $1 in *commit* | *git*) ;; *) return 0 ;; esac
   shell_tokens "$1"
   NORMA_SEGMENTS=()
   for tok in "${NORMA_TOK[@]}" "$NORMA_SEP"; do

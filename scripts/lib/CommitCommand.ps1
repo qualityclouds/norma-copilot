@@ -64,13 +64,19 @@ function Get-NormaGitWord {
 
 function Read-NormaGitGlobal {
     param([string[]]$Words)
-    $result = @{ Index = 0; RepoPath = ''; Plain = $true }
+    $result = @{ Index = 0; RepoPath = ''; Plain = $true; Aliases = @{} }
     while ($result.Index -lt $Words.Count -and $Words[$result.Index].StartsWith('-')) {
         $word = $Words[$result.Index]
         if ($word -ceq '-C' -and $result.Index + 1 -lt $Words.Count) {
             $result.RepoPath = Join-NormaRepoPath $result.RepoPath $Words[$result.Index + 1]
             $result.Index += 2
-        } elseif ($word -ceq '-c') { $result.Index += 2 }
+        } elseif ($word -ceq '-c') {
+            if ($result.Index + 1 -lt $Words.Count -and $Words[$result.Index + 1] -match '^alias\.([^=]+)=(.*)$') {
+                $result.Aliases[$Matches[1].ToLowerInvariant()] = $Matches[2]
+                $result.Plain = $false
+            }
+            $result.Index += 2
+        }
         elseif ($word -match $script:NormaLocationGlobal) { $result.Plain = $false; $result.Index += $(if ($word.Contains('=')) { 1 } else { 2 }) }
         else { $result.Index++ }
     }
@@ -145,6 +151,32 @@ function Test-NormaMovingPrefix {
     return $false
 }
 
+# What the alias stands for: a -c option of this command first, then the git config of the repository.
+function Get-NormaAliasExpansion {
+    param([string]$Name, [hashtable]$Aliases, [string]$RepoPath)
+    if ($Aliases.ContainsKey($Name.ToLowerInvariant())) { return [string]$Aliases[$Name.ToLowerInvariant()] }
+    if (-not (Get-Command Invoke-NormaGit -ErrorAction SilentlyContinue)) { return '' }
+    $workDir = $(if ($RepoPath) { $RepoPath } else { (Get-Location).Path })
+    $result = Invoke-NormaGit -WorkDir $workDir -Arguments @('config', '--get', ('alias.' + $Name))
+    if ($result.ExitCode -ne 0) { return '' }
+    return ([System.Text.Encoding]::UTF8.GetString($result.Bytes)).Trim()
+}
+
+# True for commit and for an alias that expands to a commit (an alias that runs a shell command counts when it holds the word commit).
+function Test-NormaCommitSubcommand {
+    param([string]$Name, [hashtable]$Aliases, [string]$RepoPath)
+    for ($hop = 0; $hop -lt 5; $hop++) {
+        if ($Name -ceq 'commit') { return @{ IsCommit = $true; ViaAlias = ($hop -gt 0) } }
+        if ($Name -notmatch '^[A-Za-z0-9_.-]+$') { return $null }
+        $expansion = Get-NormaAliasExpansion $Name $Aliases $RepoPath
+        if (-not $expansion) { return $null }
+        if ($expansion -match '(^|[^A-Za-z0-9_-])commit($|[^A-Za-z0-9_-])') { return @{ IsCommit = $true; ViaAlias = $true } }
+        if ($expansion.StartsWith('!')) { return $null }
+        $Name = ($expansion -split '\s+')[0]
+    }
+    return $null
+}
+
 function Get-NormaCommitSegment {
     param([string[]]$Words)
     $wrapped = Get-NormaWrappedCommit $Words
@@ -152,7 +184,10 @@ function Get-NormaCommitSegment {
     $gitWords = Get-NormaGitWord $Words
     if ($null -eq $gitWords) { return $null }
     $global = Read-NormaGitGlobal $gitWords
-    if ($global.Index -ge $gitWords.Count -or $gitWords[$global.Index] -ne 'commit') { return $null }
+    if ($global.Index -ge $gitWords.Count) { return $null }
+    $sub = Test-NormaCommitSubcommand $gitWords[$global.Index] $global.Aliases $global.RepoPath
+    if ($null -eq $sub) { return $null }
+    if ($sub.ViaAlias) { return @{ RepoPath = $global.RepoPath; Plain = $false } }
     $options = @($gitWords | Select-Object -Skip ($global.Index + 1))
     $moved = Test-NormaMovingPrefix $Words
     return @{ RepoPath = $global.RepoPath; Plain = ($global.Plain -and -not $moved -and (Test-NormaCommitIsPlain $options)) }
@@ -161,7 +196,7 @@ function Get-NormaCommitSegment {
 function Get-NormaCommitForm {
     param([string]$Command)
     $form = @{ IsCommit = $false; IsPlain = $false; RepoPath = '' }
-    if ($Command -notmatch 'commit') { return $form }
+    if ($Command -notmatch 'commit|git') { return $form }
     $segments = @(Split-NormaShellCommand $Command)
     foreach ($words in $segments) {
         $commit = Get-NormaCommitSegment @($words)
