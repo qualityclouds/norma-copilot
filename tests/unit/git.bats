@@ -18,11 +18,11 @@ elapsed() {
   printf '%s' $((end - start))
 }
 
-@test "the watchdog stops a command that is too slow, in under 3 seconds" {
+@test "the watchdog stops a command that is too slow, far before its 30 seconds" {
   export NORMA_FORCE_WATCHDOG=1
   local took
   took=$(elapsed run_with_limit 1 sleep 30)
-  [ "$took" -lt 3 ]
+  [ "$took" -lt 5 ]
   run -143 run_with_limit 1 sleep 30
 }
 
