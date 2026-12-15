@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "norma",
+  "version": "0.1.0",
+  "description": "Runs Norma Livecheck on the code that GitHub Copilot writes, at the end of each agent turn and before each agent commit, and reports the rule violations it finds.",
+  "author": { "name": "Quality Clouds" },
+  "license": "Apache-2.0",
+  "keywords": ["norma", "code-quality", "security", "hooks"],
+  "repository": "https://github.com/qualityclouds/norma-copilot"
+}

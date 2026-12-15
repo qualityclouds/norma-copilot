@@ -1,0 +1,87 @@
+#!/usr/bin/env bats
+# shellcheck disable=SC2016
+# (jq filters hold a literal dollar sign)
+# Layout of the plugin repository (Agent Plugins 1.0).
+
+setup() {
+  ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+}
+
+jq_root() {
+  jq -r "$2" "$ROOT/$1"
+}
+
+@test "every layout path exists" {
+  for path in plugin.json mcp.json com.github.copilot/hooks/hooks.json \
+    .github/plugin/marketplace.json config/norma.json scripts \
+    skills/norma-status/SKILL.md README.md LICENSE; do
+    [ -e "$ROOT/$path" ] || { echo "missing $path"; return 1; }
+  done
+}
+
+@test "plugin.json has the required fields" {
+  [ "$(jq_root plugin.json '."$schema"')" = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json" ]
+  [ "$(jq_root plugin.json .name)" = "norma" ]
+  [ "$(jq_root plugin.json .author.name)" = "Quality Clouds" ]
+  [ "$(jq_root plugin.json .license)" = "Apache-2.0" ]
+  jq_root plugin.json .version | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+}
+
+@test "plugin.json description has at most 500 characters" {
+  [ "$(jq_root plugin.json '.description | length')" -le 500 ]
+  [ "$(jq_root plugin.json '.description | length')" -gt 0 ]
+}
+
+@test "plugin.json has 1 to 10 lowercase keywords and the repository url" {
+  [ "$(jq_root plugin.json '.keywords | length')" -ge 1 ]
+  [ "$(jq_root plugin.json '.keywords | length')" -le 10 ]
+  [ "$(jq_root plugin.json '[.keywords[] | select(. != ascii_downcase)] | length')" = "0" ]
+  [ "$(jq_root plugin.json .repository)" = "https://github.com/qualityclouds/norma-copilot" ]
+}
+
+@test "mcp.json points to the filtered hooks endpoint over https" {
+  [ "$(jq_root mcp.json '."$schema"')" = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" ]
+  [ "$(jq_root mcp.json .mcpServers.norma.type)" = "streamable-http" ]
+  [ "$(jq_root mcp.json .mcpServers.norma.url)" = "$(jq_root config/norma.json .api_base)/mcp/x/hooks" ]
+  [ "$(jq_root mcp.json '.mcpServers.norma | has("headers")')" = "false" ]
+}
+
+@test "hooks.json registers no hook" {
+  [ "$(jq -c . "$ROOT/com.github.copilot/hooks/hooks.json")" = '{"version":1,"hooks":{}}' ]
+}
+
+@test "marketplace names the catalog and installs the plugin from a release tag" {
+  [ "$(jq_root .github/plugin/marketplace.json .name)" = "norma-copilot" ]
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].name')" = "norma" ]
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].source.source')" = "github" ]
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].source.repo')" = "qualityclouds/norma-copilot" ]
+  jq_root .github/plugin/marketplace.json '.plugins[0].source.ref' | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].description')" = "$(jq_root plugin.json .description)" ]
+  [ "$(jq_root .github/plugin/marketplace.json '.plugins[0].repository')" = "$(jq_root plugin.json .repository)" ]
+}
+
+@test "config/norma.json has exactly the three production values" {
+  [ "$(jq_root config/norma.json 'keys | length')" = "3" ]
+  [ "$(jq_root config/norma.json .api_base)" = "https://api.qualityclouds.ai" ]
+  [ "$(jq_root config/norma.json .issuer)" = "https://account.qualityclouds.com/realms/ai-production" ]
+  [ "$(jq_root config/norma.json .client_id)" = "norma-copilot-plugin" ]
+}
+
+@test "LICENSE starts with the Apache License header" {
+  head -n 1 "$ROOT/LICENSE" | grep -q 'Apache License'
+}
+
+@test "the skill has a name and a description in its frontmatter" {
+  grep -q '^name: norma-status$' "$ROOT/skills/norma-status/SKILL.md"
+  grep -q '^description: .\+' "$ROOT/skills/norma-status/SKILL.md"
+}
+
+@test "no committed json file starts with a BOM" {
+  cd "$ROOT"
+  local count=0 f
+  while IFS= read -r f; do
+    count=$((count + 1))
+    [ "$(head -c 3 "$f" | od -An -tx1 | tr -d ' ')" != "efbbbf" ] || { echo "BOM in $f"; return 1; }
+  done < <(git ls-files '*.json')
+  [ "$count" -ge 10 ]
+}
