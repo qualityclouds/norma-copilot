@@ -52,3 +52,12 @@ elapsed() {
   command -v timeout > /dev/null 2>&1 || skip "this system has no timeout"
   run -124 run_with_limit 1 sleep 30
 }
+
+@test "the credentials of an http remote are removed and the rest stays" {
+  local row got failures=0
+  while IFS= read -r row; do
+    got=$(strip_remote_credentials "$(jq -r .remote <<< "$row")")
+    [ "$got" = "$(jq -r .want <<< "$row")" ] || { echo "FAIL: $row -> $got"; failures=$((failures + 1)); }
+  done < <(jq -c '.[]' "$ROOT/tests/cases/remote-urls.json")
+  [ "$failures" -eq 0 ]
+}

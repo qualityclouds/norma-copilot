@@ -1,0 +1,9 @@
+[
+  {"name": "token as user", "remote": "https://ghp_abc@github.com/org/repo.git", "want": "https://github.com/org/repo.git"},
+  {"name": "user and token", "remote": "https://x-access-token:TOKEN@github.com/org/repo.git", "want": "https://github.com/org/repo.git"},
+  {"name": "http with a port", "remote": "http://user:pw@host:8080/org/repo.git", "want": "http://host:8080/org/repo.git"},
+  {"name": "no credentials", "remote": "https://github.com/org/repo.git", "want": "https://github.com/org/repo.git"},
+  {"name": "scp-like ssh stays", "remote": "git@github.com:org/repo.git", "want": "git@github.com:org/repo.git"},
+  {"name": "an at sign after the host stays", "remote": "https://github.com/org/re@po.git", "want": "https://github.com/org/re@po.git"},
+  {"name": "empty", "remote": "", "want": ""}
+]

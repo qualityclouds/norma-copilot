@@ -64,6 +64,11 @@ mark_git_hung() {
   case $1 in 124 | 137 | 143) NORMA_GIT_HUNG=1 ;; esac
 }
 
+# strip_remote_credentials URL: prints the URL without the user and password of an http(s) remote (the scp-like ssh form stays).
+strip_remote_credentials() {
+  printf '%s' "$1" | sed -E 's#^([Hh][Tt][Tt][Pp][Ss]?://)[^/@]*@#\1#'
+}
+
 # repository CWD: sets NORMA_REPO_ROOT and NORMA_REMOTE (the remote is empty when there is none).
 repository() {
   local first
@@ -76,6 +81,7 @@ repository() {
     first=$(run_git "$NORMA_REPO_ROOT" remote 2> /dev/null | head -n 1)
     [ -z "$first" ] || NORMA_REMOTE=$(run_git "$NORMA_REPO_ROOT" remote get-url "$first" 2> /dev/null)
   fi
+  NORMA_REMOTE=$(strip_remote_credentials "$NORMA_REMOTE")
   return 0
 }
 

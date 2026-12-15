@@ -25,3 +25,10 @@ Describe 'Invoke-NormaGit' {
         [System.IO.Path]::IsPathRooted((Get-NormaGitPath)) | Should -BeTrue
     }
 }
+
+Describe 'Remove-NormaRemoteCredential' {
+    It 'removes the credentials of an http remote and keeps the rest' {
+        $cases = Get-Content -LiteralPath (Join-Path $Root 'tests\cases\remote-urls.json') -Raw | ConvertFrom-Json
+        foreach ($case in $cases) { Remove-NormaRemoteCredential $case.remote | Should -BeExactly $case.want -Because $case.name }
+    }
+}

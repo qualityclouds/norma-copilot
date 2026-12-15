@@ -110,6 +110,13 @@ function Get-NormaGitText {
     return (ConvertFrom-NormaGitByte $result.Bytes).Trim()
 }
 
+# The URL without the user and password of an http(s) remote (the scp-like ssh form stays).
+function Remove-NormaRemoteCredential {
+    param([string]$Url)
+    if (-not $Url) { return $Url }
+    return ($Url -replace '^(?i)(https?://)[^/@]*@', '$1')
+}
+
 function Get-NormaRepository {
     param([string]$Cwd)
     if (-not $Cwd -or -not (Test-Path -LiteralPath $Cwd -PathType Container)) { return $null }
@@ -120,7 +127,7 @@ function Get-NormaRepository {
         $first = Get-NormaGitText $root @('remote')
         if ($first) { $remote = Get-NormaGitText $root @('remote', 'get-url', @($first -split "`n")[0].Trim()) }
     }
-    return @{ Root = $root; RemoteUrl = $remote }
+    return @{ Root = $root; RemoteUrl = (Remove-NormaRemoteCredential $remote) }
 }
 
 function Get-NormaDirtyFile {
