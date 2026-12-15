@@ -5,10 +5,11 @@ function Read-NormaHookInput {
         $memory = New-Object System.IO.MemoryStream
         [Console]::OpenStandardInput().CopyTo($memory)
         $text = (New-Object System.Text.UTF8Encoding($false)).GetString($memory.ToArray())
+        $text = $text.TrimStart([char]0xFEFF)
         if (-not $text.Trim()) { return New-Object PSObject }
         return ConvertFrom-Json $text
     } catch {
-        $script:NormaLastError = 'input: ' + $_.Exception.GetType().Name + ' ' + $_.Exception.Message
+        $script:NormaLastError = 'input: ' + $_.Exception.GetType().Name + ' ' + $_.Exception.Message + ' (first bytes: ' + ((@($memory.ToArray() | Select-Object -First 8) | ForEach-Object { $_.ToString('x2') }) -join ' ') + ')'
         return New-Object PSObject
     }
 }
