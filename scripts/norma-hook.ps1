@@ -15,9 +15,10 @@ try {
     $output = @()
 }
 if ($HookEvent -ne 'status') {
+    $progressPattern = '^\{\s*"type"\s*:\s*"progress"' # the server writes a space after the colon
     $lines = @($output | ForEach-Object { [string]$_ } | Where-Object { $_.StartsWith('{') })
-    $progress = @($lines | Where-Object { $_.Contains('"type":"progress"') })
-    $finals = @($lines | Where-Object { -not $_.Contains('"type":"progress"') })
+    $progress = @($lines | Where-Object { $_ -match $progressPattern })
+    $finals = @($lines | Where-Object { $_ -notmatch $progressPattern })
     $final = if ($finals.Count -gt 0) { $finals[$finals.Count - 1] } elseif ($script:NormaCrashAnswer) { $script:NormaCrashAnswer } else { '{}' }
     $output = $progress + $final
 }

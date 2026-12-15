@@ -198,6 +198,15 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   [ "$(jq -r '.files[0].new' <<< "$entry" | base64 -d)" = 'cafe = "café € 😀"' ]
 }
 
+@test "a progress line of the server reaches the developer" {
+  stage_change 'print(2)'
+  device_login "$REPO"
+  stub_control config '{"mode":"unchecked"}'
+  run_hook preToolUse "$(commit_input)"
+  [[ $output == *'Norma: Norma is not available. 1 file is not checked.'* ]]
+  [ "$(final_line)" = '{}' ]
+}
+
 @test "a 500, an HTML page or no header gives the not available message and allows" {
   stage_change 'print(2)'
   device_login "$REPO"

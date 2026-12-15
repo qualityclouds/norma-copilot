@@ -197,7 +197,9 @@ class Handler(BaseHTTPRequestHandler):
         if mode == "html":
             return self.send(200, "<html>login</html>", "text/html")
         headers = {} if mode == "noheader" else {"X-Norma-When-Unchecked": config["when_unchecked"]}
-        self.send(200, json.dumps(decide(event, files)) + "\n", "application/x-ndjson", headers)
+        progress = {"type": "progress", "message": "Norma: Norma is not available. 1 file is not checked."}
+        answers = [progress, {}] if mode == "unchecked" else [decide(event, files)]
+        self.send(200, "\n".join(json.dumps(answer) for answer in answers) + "\n", "application/x-ndjson", headers)
 
 
 class QuietServer(ThreadingHTTPServer):

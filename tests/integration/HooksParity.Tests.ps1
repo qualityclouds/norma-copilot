@@ -109,6 +109,16 @@ Describe 'norma-hook.ps1 parity with the bash hook' -Tag 'Integration' {
         @($log[0].files).Count | Should -Be 3
     }
 
+    It 'passes a progress line of the server to the developer' {
+        Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(2)'
+        Invoke-TestGit $Repo @('add', 'app.py')
+        Invoke-DeviceLogin
+        Invoke-StubControl $Stub '/_stub/config' @{ mode = 'unchecked' }
+        $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
+        ($result.Output -join "`n") | Should -BeLike '*Norma: Norma is not available. 1 file is not checked.*'
+        $result.Output[-1] | Should -BeExactly '{}'
+    }
+
     It 'clears the credential on a 401 and starts the device flow again' {
         Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(2)'
         Invoke-TestGit $Repo @('add', 'app.py')

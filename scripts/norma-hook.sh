@@ -37,7 +37,7 @@ print_answer() {
   if [ -s "$NORMA_TMP/crash" ]; then fallback=$(cat "$NORMA_TMP/crash"); fi
   while IFS= read -r line || [ -n "$line" ]; do
     case $line in
-      '{"type":"progress"'*) printf '%s\n' "$line" ;;
+      '{"type":"progress"'* | '{"type": "progress"'*) printf '%s\n' "$line" ;;
       '{'*) final=$line ;;
     esac
   done < "$1"
