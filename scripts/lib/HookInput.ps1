@@ -8,6 +8,7 @@ function Read-NormaHookInput {
         if (-not $text.Trim()) { return New-Object PSObject }
         return ConvertFrom-Json $text
     } catch {
+        $script:NormaLastError = 'input: ' + $_.Exception.GetType().Name + ' ' + $_.Exception.Message
         return New-Object PSObject
     }
 }
