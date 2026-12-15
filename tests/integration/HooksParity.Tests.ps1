@@ -85,17 +85,28 @@ Describe 'norma-hook.ps1 parity with the bash hook' -Tag 'Integration' {
         $log = Get-HookLog
         $log.Count | Should -Be 2
         @($log | ForEach-Object { Get-LogField $_ 'hook_call_id' } | Sort-Object -Unique).Count | Should -Be 1
-        (@($log | ForEach-Object { @($_.files).Count } | Sort-Object) -join ',') | Should -BeExactly '5,20'
+        (@($log | ForEach-Object { @($_.files).Count }) -join ',') | Should -BeExactly '20,5'
     }
 
-    It 'makes 2 batches for 3 files of 30 KB' {
+    It 'stops at the first batch that blocks: one hook call is one correction' {
+        10..34 | ForEach-Object { Set-Content -LiteralPath (Join-Path $Repo "f$_.py") -Value "v = $_" }
+        Invoke-TestGit $Repo @('add', '.')
+        Invoke-TestGit $Repo @('commit', '-q', '-m', 'many')
+        [void](Invoke-NormaScript $Stub 'userPromptSubmitted' @{ sessionId = 's1'; cwd = $Repo; prompt = 'go' } $Data)
+        10..34 | ForEach-Object { Set-Content -LiteralPath (Join-Path $Repo "f$_.py") -Value "token = `"NORMA_TEST_SECRET_$_`"" }
+        $result = Invoke-AgentStopWithLogin $Repo
+        @(Get-HookLog).Count | Should -Be 1
+        @($result.Output | Where-Object { $_ -match '"decision"' }).Count | Should -Be 1
+    }
+
+    It 'makes 1 batch for 3 files of 30 KB' {
         1..3 | ForEach-Object { [System.IO.File]::WriteAllText((Join-Path $Repo "big$_.py"), ('a' * 30000)) }
         Invoke-TestGit $Repo @('add', '.')
         Invoke-DeviceLogin
         [void](Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data)
-        $log = Get-HookLog
-        $log.Count | Should -Be 2
-        (@($log | ForEach-Object { @($_.files).Count } | Sort-Object) -join ',') | Should -BeExactly '1,2'
+        $log = @(Get-HookLog)
+        $log.Count | Should -Be 1
+        @($log[0].files).Count | Should -Be 3
     }
 
     It 'clears the credential on a 401 and starts the device flow again' {

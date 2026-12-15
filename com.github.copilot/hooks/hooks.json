@@ -5,7 +5,7 @@
       {
         "type": "command",
         "bash": "bash \"$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" sessionStart",
-        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & \\\"$env:COPILOT_PLUGIN_ROOT\\scripts\\norma-hook.ps1\\\" sessionStart } catch [System.Management.Automation.PSSecurityException] { '{\\\"type\\\":\\\"progress\\\",\\\"message\\\":\\\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\\\"}'; '{}' }; exit 0\"",
+        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & (Join-Path ([Environment]::GetEnvironmentVariable('COPILOT_PLUGIN_ROOT')) 'scripts\\norma-hook.ps1') sessionStart } catch [System.Management.Automation.PSSecurityException] { ([ordered]@{type='progress';message='Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.'} | ConvertTo-Json -Compress); '{}' }; exit 0\"",
         "timeoutSec": 60
       }
     ],
@@ -13,7 +13,7 @@
       {
         "type": "command",
         "bash": "bash \"$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" userPromptSubmitted",
-        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & \\\"$env:COPILOT_PLUGIN_ROOT\\scripts\\norma-hook.ps1\\\" userPromptSubmitted } catch [System.Management.Automation.PSSecurityException] { '{\\\"type\\\":\\\"progress\\\",\\\"message\\\":\\\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\\\"}'; '{}' }; exit 0\"",
+        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & (Join-Path ([Environment]::GetEnvironmentVariable('COPILOT_PLUGIN_ROOT')) 'scripts\\norma-hook.ps1') userPromptSubmitted } catch [System.Management.Automation.PSSecurityException] { ([ordered]@{type='progress';message='Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.'} | ConvertTo-Json -Compress); '{}' }; exit 0\"",
         "timeoutSec": 60
       }
     ],
@@ -21,7 +21,7 @@
       {
         "type": "command",
         "bash": "bash \"$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" agentStop",
-        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & \\\"$env:COPILOT_PLUGIN_ROOT\\scripts\\norma-hook.ps1\\\" agentStop } catch [System.Management.Automation.PSSecurityException] { '{\\\"type\\\":\\\"progress\\\",\\\"message\\\":\\\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\\\"}'; '{}' }; exit 0\"",
+        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & (Join-Path ([Environment]::GetEnvironmentVariable('COPILOT_PLUGIN_ROOT')) 'scripts\\norma-hook.ps1') agentStop } catch [System.Management.Automation.PSSecurityException] { ([ordered]@{type='progress';message='Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.'} | ConvertTo-Json -Compress); '{}' }; exit 0\"",
         "timeoutSec": 60
       }
     ],
@@ -29,7 +29,7 @@
       {
         "type": "command",
         "bash": "bash \"$COPILOT_PLUGIN_ROOT/scripts/norma-hook.sh\" preToolUse",
-        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & \\\"$env:COPILOT_PLUGIN_ROOT\\scripts\\norma-hook.ps1\\\" preToolUse } catch [System.Management.Automation.PSSecurityException] { '{\\\"type\\\":\\\"progress\\\",\\\"message\\\":\\\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\\\"}'; '{}' }; exit 0\"",
+        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { & (Join-Path ([Environment]::GetEnvironmentVariable('COPILOT_PLUGIN_ROOT')) 'scripts\\norma-hook.ps1') preToolUse } catch [System.Management.Automation.PSSecurityException] { ([ordered]@{type='progress';message='Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.'} | ConvertTo-Json -Compress); '{}' }; exit 0\"",
         "timeoutSec": 60,
         "matcher": "powershell|bash|.*-live_check|.*-register_applied_actions"
       }

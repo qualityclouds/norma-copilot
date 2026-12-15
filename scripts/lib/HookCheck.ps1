@@ -33,9 +33,7 @@ function Invoke-NormaCheck {
     $Context.Token = $access.Token
     $Context.Endpoint = $Endpoint
     $Context.Fields = Get-NormaHookField $Context
-    $deadline = [datetime]::UtcNow.AddSeconds([math]::Min(45, (Get-NormaSecondsLeft)))
-    $tasks = @(Split-NormaBatch $Files | ForEach-Object { Send-NormaHookBatch $Context $_ })
-    $result = Receive-NormaHookAnswer $tasks $deadline
+    $result = Invoke-NormaBatchList $Context @(Split-NormaBatch $Files)
     return (Resolve-NormaResult -Context $Context -Result $result -FileCount $Files.Count)
 }
 

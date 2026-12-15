@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HTTP to Norma with curl: one request for each batch, all in the background.
+# HTTP to Norma with curl: one request for each batch, one after the other.
 # The token is in a private curl config file (-K), never on the command line.
 
 read_config() {
@@ -49,24 +49,31 @@ send_batch() {
     -w '%{http_code}' "${args[@]}" "$NORMA_API_BASE/api/v1/plugin/copilot/hooks/$NORMA_ENDPOINT" > "b$n.code" 2> /dev/null) || printf '000' > "$NORMA_TMP/b$n.code"
 }
 
-# send_all: sends every batch in parallel and waits. Sets NORMA_RESULT to ok, unauthorized or unavailable.
+# send_all: sends the batches one after the other and stops at the first one that blocks, so one hook call counts as one
+# correction (D6). Sets NORMA_RESULT to ok, unauthorized or unavailable.
 send_all() {
-  local n body last header pids=()
+  local n last
   NORMA_RESULT=ok; NORMA_ANSWER_FILES=(); NORMA_HEADER_WHEN=''
   for n in "${!NORMA_BATCHES[@]}"; do
-    send_batch "$n" "${NORMA_BATCHES[$n]}" &
-    pids+=($!)
+    if [ "$(seconds_left)" -le 0 ]; then NORMA_RESULT=unavailable; return 0; fi
+    send_batch "$n" "${NORMA_BATCHES[$n]}"
+    read_batch_answer "$n"
+    [ "$NORMA_RESULT" = ok ] || return 0
+    last=$(answer_final_line "$NORMA_TMP/b$n.body")
+    [ "$(answer_kind "$last")" = allow ] || return 0
   done
-  wait "${pids[@]}"
-  for n in "${!NORMA_BATCHES[@]}"; do
-    case $(cat "$NORMA_TMP/b$n.code" 2> /dev/null) in 200) ;; 401) NORMA_RESULT=unauthorized; return 0 ;; *) NORMA_RESULT=unavailable; return 0 ;; esac
-    last=$(grep -v '^[[:space:]]*$' "$NORMA_TMP/b$n.body" | tail -n 1 | tr -d '\r')
-    case $last in '{'*'}') ;; *) NORMA_RESULT=unavailable; return 0 ;; esac
-    NORMA_ANSWER_FILES+=("$NORMA_TMP/b$n.body")
-    header=$(grep -i '^x-norma-when-unchecked:' "$NORMA_TMP/b$n.hdr" | tail -n 1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r ')
-    [ -z "$header" ] || NORMA_HEADER_WHEN=$header
-  done
-  : "$body"
+}
+
+answer_final_line() { grep -v '^[[:space:]]*$' "$1" | tail -n 1 | tr -d '\r'; }
+
+# read_batch_answer INDEX: adds the answer to NORMA_ANSWER_FILES, or sets NORMA_RESULT.
+read_batch_answer() {
+  local n=$1 header
+  case $(cat "$NORMA_TMP/b$n.code" 2> /dev/null) in 200) ;; 401) NORMA_RESULT=unauthorized; return 0 ;; *) NORMA_RESULT=unavailable; return 0 ;; esac
+  case $(answer_final_line "$NORMA_TMP/b$n.body") in '{'*'}') ;; *) NORMA_RESULT=unavailable; return 0 ;; esac
+  NORMA_ANSWER_FILES+=("$NORMA_TMP/b$n.body")
+  header=$(grep -i '^x-norma-when-unchecked:' "$NORMA_TMP/b$n.hdr" | tail -n 1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r ')
+  [ -z "$header" ] || NORMA_HEADER_WHEN=$header
 }
 
 # status_token: sets NORMA_ACCESS from the stored credential only (it never starts the login).

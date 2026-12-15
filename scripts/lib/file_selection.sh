@@ -2,7 +2,6 @@
 # Which files go to Norma (F-68, F-69), and how they are grouped in batches (the limits of the server).
 
 NORMA_BATCH_FILES=20
-NORMA_BATCH_BYTES=65536
 NORMA_PART_BYTES=1048577 # the server reads at most 1 MB + 1 byte of a part and answers "too large" for a bigger one
 
 lowercase() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
@@ -70,21 +69,13 @@ select_files() {
   done
 }
 
-# split_batches: fills NORMA_BATCHES with strings of indexes of SEND_*, at most 20 files and 64 KB (a bigger file goes alone).
+# split_batches: fills NORMA_BATCHES with strings of indexes of SEND_*, at most 20 files each. The server splits by size.
 split_batches() {
-  local i size current='' count=0 total=0
+  local i current='' count=0
   NORMA_BATCHES=()
   for i in "${!SEND_PATH[@]}"; do
-    size=${SEND_SIZE[$i]}
-    if [ "$size" -gt "$NORMA_BATCH_BYTES" ]; then
-      [ -z "$current" ] || NORMA_BATCHES+=("$current")
-      NORMA_BATCHES+=("$i"); current=''; count=0; total=0
-      continue
-    fi
-    if [ "$count" -ge "$NORMA_BATCH_FILES" ] || { [ "$count" -gt 0 ] && [ $((total + size)) -gt "$NORMA_BATCH_BYTES" ]; }; then
-      NORMA_BATCHES+=("$current"); current=''; count=0; total=0
-    fi
-    current="${current:+$current }$i"; count=$((count + 1)); total=$((total + size))
+    if [ "$count" -ge "$NORMA_BATCH_FILES" ]; then NORMA_BATCHES+=("$current"); current=''; count=0; fi
+    current="${current:+$current }$i"; count=$((count + 1))
   done
   [ -z "$current" ] || NORMA_BATCHES+=("$current")
 }

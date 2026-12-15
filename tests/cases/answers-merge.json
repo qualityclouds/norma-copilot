@@ -26,7 +26,7 @@
     "progress": []
   },
   {
-    "name": "block and block",
+    "name": "block and block: the first one, unchanged",
     "answers": [
       [
         "{\"decision\":\"block\",\"reason\":\"A\"}"
@@ -35,7 +35,7 @@
         "{\"decision\":\"block\",\"reason\":\"B\"}"
       ]
     ],
-    "final": "{\"decision\":\"block\",\"reason\":\"A\\n\\nB\"}",
+    "final": "{\"decision\":\"block\",\"reason\":\"A\"}",
     "progress": []
   },
   {

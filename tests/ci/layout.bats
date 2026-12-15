@@ -70,9 +70,13 @@ jq_root() {
 
 @test "the powershell command is the inline wrapper of the spec (D14b) for each event" {
   for event in sessionStart userPromptSubmitted agentStop preToolUse; do
-    expected='powershell -NoProfile -ExecutionPolicy Bypass -Command "try { & \"$env:COPILOT_PLUGIN_ROOT\scripts\norma-hook.ps1\" '"$event"' } catch [System.Management.Automation.PSSecurityException] { '"'"'{\"type\":\"progress\",\"message\":\"Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.\"}'"'"'; '"'"'{}'"'"' }; exit 0"'
+    expected='powershell -NoProfile -ExecutionPolicy Bypass -Command "try { & (Join-Path ([Environment]::GetEnvironmentVariable('"'"'COPILOT_PLUGIN_ROOT'"'"')) '"'"'scripts\norma-hook.ps1'"'"') '"$event"' } catch [System.Management.Automation.PSSecurityException] { ([ordered]@{type='"'"'progress'"'"';message='"'"'Norma: the PowerShell policy of this machine blocks the Norma hooks. Code is not checked.'"'"'} | ConvertTo-Json -Compress); '"'"'{}'"'"' }; exit 0"'
     [ "$(jq -r ".hooks.${event}[0].powershell" "$ROOT/com.github.copilot/hooks/hooks.json")" = "$expected" ]
   done
+}
+
+@test "the powershell command has no dollar sign and no escaped quote: the CLI runs it through PowerShell, which would read them" {
+  ! jq -r '.hooks[][].powershell' "$ROOT/com.github.copilot/hooks/hooks.json" | grep -F -e '$' -e '\"'
 }
 
 @test "the scripts never bypass the policy: no encoded command, no Invoke-Expression, no Set-ExecutionPolicy" {

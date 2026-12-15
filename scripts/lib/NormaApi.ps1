@@ -88,25 +88,38 @@ function Get-NormaAnswerLine {
     return $lines
 }
 
-function Receive-NormaHookAnswer {
-    param($Tasks, [datetime]$Deadline)
-    $unavailable = @{ Status = 'Unavailable'; Answers = @(); WhenUnchecked = $null }
+# Waits for the answer of one batch.
+function Receive-NormaBatchAnswer {
+    param($Task, [datetime]$Deadline)
+    $unavailable = @{ Status = 'Unavailable' }
     $left = [int][math]::Max(0, ($Deadline - [datetime]::UtcNow).TotalMilliseconds)
-    try { [void][System.Threading.Tasks.Task]::WaitAll(@($Tasks), $left) } catch { $script:NormaLastError = 'batch failed: ' + $_.Exception.GetType().Name }
-    $answers = @()
-    $whenUnchecked = $null
-    foreach ($task in @($Tasks)) {
-        if (-not $task.IsCompleted -or $task.IsFaulted -or $task.IsCanceled) { return $unavailable }
-        $response = $task.Result
-        if ([int]$response.StatusCode -eq 401) { return @{ Status = 'Unauthorized'; Answers = @(); WhenUnchecked = $null } }
-        if ([int]$response.StatusCode -ne 200) { return $unavailable }
-        $lines = Get-NormaAnswerLine ($response.Content.ReadAsStringAsync().Result)
-        if ($null -eq $lines) { return $unavailable }
-        $answers += @{ Lines = $lines }
-        $header = $null
-        if ($response.Headers.TryGetValues('X-Norma-When-Unchecked', [ref]$header)) { $whenUnchecked = @($header)[0] }
+    try { [void]$Task.Wait($left) } catch { $script:NormaLastError = 'batch failed: ' + $_.Exception.GetType().Name }
+    if (-not $Task.IsCompleted -or $Task.IsFaulted -or $Task.IsCanceled) { return $unavailable }
+    $response = $Task.Result
+    if ([int]$response.StatusCode -eq 401) { return @{ Status = 'Unauthorized' } }
+    if ([int]$response.StatusCode -ne 200) { return $unavailable }
+    $lines = Get-NormaAnswerLine ($response.Content.ReadAsStringAsync().Result)
+    if ($null -eq $lines) { return $unavailable }
+    $header = $null
+    $whenUnchecked = if ($response.Headers.TryGetValues('X-Norma-When-Unchecked', [ref]$header)) { @($header)[0] } else { $null }
+    return @{ Status = 'Ok'; Lines = @($lines); WhenUnchecked = $whenUnchecked }
+}
+
+# Sends the batches one after the other and stops at the first one that blocks, so one hook call counts as one correction (D6).
+function Invoke-NormaBatchList {
+    param($Context, $Batches)
+    $result = @{ Status = 'Ok'; Answers = @(); WhenUnchecked = $null }
+    foreach ($batch in $Batches) {
+        $left = Get-NormaSecondsLeft
+        if ($left -le 0) { return @{ Status = 'Unavailable'; Answers = @(); WhenUnchecked = $null } }
+        $deadline = [datetime]::UtcNow.AddSeconds([math]::Min(45, $left))
+        $answer = Receive-NormaBatchAnswer (Send-NormaHookBatch $Context $batch) $deadline
+        if ($answer.Status -ne 'Ok') { return @{ Status = $answer.Status; Answers = @(); WhenUnchecked = $null } }
+        $result.Answers += @{ Lines = $answer.Lines }
+        if ($answer.WhenUnchecked) { $result.WhenUnchecked = $answer.WhenUnchecked }
+        if ((Get-NormaAnswerKind $answer.Lines[-1]) -ne 'allow') { break }
     }
-    return @{ Status = 'Ok'; Answers = $answers; WhenUnchecked = $whenUnchecked }
+    return $result
 }
 
 function Get-NormaStatusToken {

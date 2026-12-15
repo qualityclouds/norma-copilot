@@ -36,9 +36,10 @@ answer_kind() {
   if [[ $1 =~ $block ]]; then printf 'block'; elif [[ $1 =~ $deny ]]; then printf 'deny'; else printf 'allow'; fi
 }
 
-# merge_answers FILE...: each file holds the lines of one answer. Prints the progress lines, then one final object.
+# merge_answers FILE...: each file holds the lines of one answer. Prints the progress lines, then one final object:
+# the one of the first answer that blocks, unchanged (D14).
 merge_answers() {
-  local file line final kind blocks='' denies='' reason
+  local file line final blocking=''
   for file in "$@"; do
     final=''
     while IFS= read -r line || [ -n "$line" ]; do
@@ -46,13 +47,7 @@ merge_answers() {
       [ -n "$final" ] && printf '%s\n' "$final"
       final=$line
     done < "$file"
-    [ -n "$final" ] || continue
-    kind=$(answer_kind "$final")
-    reason=$(answer_raw_reason "$final")
-    if [ "$kind" = block ]; then blocks="${blocks:+$blocks\\n\\n}$reason"; fi
-    if [ "$kind" = deny ]; then denies="${denies:+$denies\\n\\n}$reason"; fi
+    if [ -z "$blocking" ] && [ "$(answer_kind "$final")" != allow ]; then blocking=$final; fi
   done
-  if [ -n "$blocks" ]; then printf '{"decision":"block","reason":"%s"}\n' "$blocks"
-  elif [ -n "$denies" ]; then printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$denies"
-  else printf '{}\n'; fi
+  if [ -n "$blocking" ]; then printf '%s\n' "$blocking"; else printf '{}\n'; fi
 }

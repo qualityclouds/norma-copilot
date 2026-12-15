@@ -48,13 +48,6 @@ function Format-NormaDeny {
     return '{"permissionDecision":"deny","permissionDecisionReason":"' + (ConvertTo-NormaJsonText $Reason) + '"}'
 }
 
-function Get-NormaRawReason {
-    param([string]$FinalLine)
-    $match = [regex]::Match($FinalLine, '"(?:reason|permissionDecisionReason)"\s*:\s*"((?:\\.|[^"\\])*)"')
-    if ($match.Success) { return $match.Groups[1].Value }
-    return ''
-}
-
 function Get-NormaAnswerKind {
     param([string]$FinalLine)
     if ($FinalLine -match '"decision"\s*:\s*"block"') { return 'block' }
@@ -62,24 +55,17 @@ function Get-NormaAnswerKind {
     return 'allow'
 }
 
+# All progress lines, then one final object: the one of the first answer that blocks, unchanged (D14).
 function Merge-NormaAnswer {
     param([object[]]$Answers)
     $progress = @()
-    $kinds = @{ block = @(); deny = @() }
+    $blocking = $null
     foreach ($answer in $Answers) {
         $lines = @($answer.Lines)
         if ($lines.Count -eq 0) { continue }
         $progress += @($lines | Select-Object -First ($lines.Count - 1))
         $final = $lines[$lines.Count - 1]
-        $kind = Get-NormaAnswerKind $final
-        if ($kind -ne 'allow') { $kinds[$kind] += (Get-NormaRawReason $final) }
+        if (-not $blocking -and (Get-NormaAnswerKind $final) -ne 'allow') { $blocking = $final }
     }
-    return @($progress) + (Get-NormaFinalObject $kinds)
-}
-
-function Get-NormaFinalObject {
-    param($Kinds)
-    if ($Kinds.block.Count -gt 0) { return '{"decision":"block","reason":"' + ($Kinds.block -join '\n\n') + '"}' }
-    if ($Kinds.deny.Count -gt 0) { return '{"permissionDecision":"deny","permissionDecisionReason":"' + ($Kinds.deny -join '\n\n') + '"}' }
-    return '{}'
+    return @($progress) + $(if ($blocking) { $blocking } else { '{}' })
 }

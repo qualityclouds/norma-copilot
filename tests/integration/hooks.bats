@@ -97,7 +97,7 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   stage_change 'KEY = "NORMA_TEST_SECRET"'
   device_login "$REPO"
   run_hook preToolUse "$(commit_input)"
-  [ "$(final_line)" = '{"permissionDecision":"deny","permissionDecisionReason":"Norma found a hardcoded secret in app.py."}' ]
+  [ "$(final_line)" = '{"permissionDecision": "deny", "permissionDecisionReason": "Norma found a hardcoded secret in app.py."}' ]
 }
 
 @test "a rename sends the old path as base" {
@@ -151,7 +151,7 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   [ "$(head -n 1 "$COPILOT_PLUGIN_DATA/sessions/s1/turn.txt")" = "$first" ]
 }
 
-@test "25 changed files make 2 batches in parallel with one hook_call_id" {
+@test "25 changed files make 2 batches, one after the other, with one hook_call_id" {
   for i in $(seq 1 25); do printf 'v = %s\n' "$i" > "$REPO/f$i.py"; done
   git -C "$REPO" add .
   git -C "$REPO" commit -q -m many
@@ -163,16 +163,30 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\"}"
   [ "$(stub_hook_count)" = 2 ]
   [ "$(stub_log | jq '[.[] | select(.kind == "hook") | .fields[] | select(.[0] == "hook_call_id") | .[1]] | unique | length')" = 1 ]
-  [ "$(stub_log | jq -c '[.[] | select(.kind == "hook") | .files | length] | sort')" = '[5,20]' ]
+  [ "$(stub_log | jq -c '[.[] | select(.kind == "hook") | .files | length]')" = '[20,5]' ]
 }
 
-@test "3 files of 30 KB make 2 batches" {
+@test "the batches stop at the first one that blocks: one hook call is one correction" {
+  for i in $(seq 10 34); do printf 'v = %s\n' "$i" > "$REPO/f$i.py"; done
+  git -C "$REPO" add .
+  git -C "$REPO" commit -q -m many
+  run_hook userPromptSubmitted "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\",\"prompt\":\"go\"}"
+  for i in $(seq 10 34); do printf 'token = "NORMA_TEST_SECRET_%s"\n' "$i" > "$REPO/f$i.py"; done
+  run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\"}"
+  sleep 1.2
+  stub_control approve
+  run_hook agentStop "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\"}"
+  [ "$(stub_hook_count)" = 1 ]
+  [ "$(printf '%s\n' "$output" | grep -c '"decision"')" = 1 ]
+}
+
+@test "3 files of 30 KB make 1 batch" {
   for i in 1 2 3; do head -c 30000 /dev/zero | tr '\0' 'a' > "$REPO/big$i.py"; done
   git -C "$REPO" add .
   device_login "$REPO"
   run_hook preToolUse "$(commit_input)"
-  [ "$(stub_hook_count)" = 2 ]
-  [ "$(stub_log | jq -c '[.[] | select(.kind == "hook")] | map(.files | length) | sort')" = '[1,2]' ]
+  [ "$(stub_hook_count)" = 1 ]
+  [ "$(stub_log | jq -c '[.[] | select(.kind == "hook")] | map(.files | length)')" = '[3]' ]
 }
 
 @test "a path with non-ASCII characters and its content arrive as UTF-8 bytes" {

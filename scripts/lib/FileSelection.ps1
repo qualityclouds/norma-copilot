@@ -1,7 +1,6 @@
 # Which files go to Norma (F-68, F-69), and how they are grouped in batches (the limits of the server).
 
 $script:NormaBatchFiles = 20
-$script:NormaBatchBytes = 65536
 $script:NormaPartBytes = 1048577 # the server reads at most 1 MB + 1 byte of a part and answers "too large" for a bigger one
 
 function Read-NormaExcludeRule {
@@ -137,28 +136,14 @@ function Read-NormaFilePrefix {
     } finally { $stream.Dispose() }
 }
 
-function Test-NormaBatchFull {
-    param($Current, [int]$Size, [int]$Length)
-    if ($Current.Count -ge $script:NormaBatchFiles) { return $true }
-    return ($Current.Count -gt 0 -and $Size + $Length -gt $script:NormaBatchBytes)
-}
-
+# At most 20 files for each call; the server splits by size.
 function Split-NormaBatch {
     param($Files)
-    $batches = @(); $current = @(); $size = 0
-    foreach ($file in @($Files)) {
-        $length = $file.New.Length
-        if ($length -gt $script:NormaBatchBytes) {
-            if ($current.Count -gt 0) { $batches += , $current; $current = @(); $size = 0 }
-            $batches += , @($file)
-            continue
-        }
-        if (Test-NormaBatchFull -Current $current -Size $size -Length $length) {
-            $batches += , $current; $current = @(); $size = 0
-        }
-        $current += $file
-        $size += $length
+    $all = @($Files)
+    $batches = @()
+    for ($first = 0; $first -lt $all.Count; $first += $script:NormaBatchFiles) {
+        $last = [math]::Min($first + $script:NormaBatchFiles, $all.Count) - 1
+        $batches += , @($all[$first..$last])
     }
-    if ($current.Count -gt 0) { $batches += , $current }
     return $batches
 }

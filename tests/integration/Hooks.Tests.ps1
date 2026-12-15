@@ -70,7 +70,7 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
         Invoke-TestGit $Repo @('add', 'app.py')
         Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(3)'
         $result = Invoke-NormaScript $Stub 'preToolUse' (Get-CommitInput $Repo) $Data
-        $result.Output[-1] | Should -BeLike '*"permissionDecision":"deny"*hardcoded secret in app.py*'
+        $result.Output[-1] | Should -BeLike '*"permissionDecision":*"deny"*hardcoded secret in app.py*'
         $entry = (Get-HookLog)[0]
         $script:Utf8.GetString([Convert]::FromBase64String(@($entry.files)[0].new)) | Should -BeLike '*NORMA_TEST_SECRET*'
         $script:Utf8.GetString([Convert]::FromBase64String(@($entry.files)[0].base)) | Should -BeLike 'print(1)*'
@@ -133,6 +133,30 @@ Describe 'norma-hook.ps1' -Tag 'Integration' {
         $result = Invoke-NormaScript $Stub 'preToolUse' 'not json' $Data
         $result.ExitCode | Should -Be 0
         $result.Output | Should -Be @('{}')
+    }
+
+    It 'starts the script from the command of hooks.json when <Shell> runs it (the CLI uses PowerShell)' -TestCases @(
+        @{ Shell = 'powershell.exe' }, @{ Shell = 'cmd.exe' }
+    ) {
+        param($Shell)
+        $command = (Get-Content -Raw -LiteralPath (Join-Path $Root 'com.github.copilot\hooks\hooks.json') | ConvertFrom-Json).hooks.preToolUse[0].powershell
+        [void][System.IO.Directory]::CreateDirectory($Data)
+        $file = Join-Path $Data 'hook-command.ps1'
+        [System.IO.File]::WriteAllText($file, $command)
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = $Shell
+        $info.Arguments = if ($Shell -eq 'cmd.exe') { '/c ' + $command } else { '-NoProfile -ExecutionPolicy Bypass -File "' + $file + '"' }
+        $info.UseShellExecute = $false
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardInput = $true
+        $info.EnvironmentVariables['COPILOT_PLUGIN_ROOT'] = $Root
+        $info.EnvironmentVariables['COPILOT_PLUGIN_DATA'] = $Data
+        $process = [System.Diagnostics.Process]::Start($info)
+        $process.StandardInput.Write('{"sessionId":"s1","cwd":"C:/","toolCallId":"c1","toolName":"x-live_check","toolArgs":{}}')
+        $process.StandardInput.Close()
+        $text = $process.StandardOutput.ReadToEnd()
+        $process.WaitForExit()
+        $text | Should -BeLike '*"permissionDecision":"deny"*'
     }
 
     It 'turns a blocked execution policy into a progress line and {} (AllSigned, no admin needed)' {
