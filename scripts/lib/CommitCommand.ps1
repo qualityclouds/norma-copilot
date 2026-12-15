@@ -177,12 +177,33 @@ function Test-NormaCommitSubcommand {
     return $null
 }
 
+# A command that opens inside a compound command (then, do, {, ! ...) starts after the keyword.
+function Skip-NormaShellKeyword {
+    param([string[]]$Words)
+    $index = 0
+    while ($index -lt $Words.Count -and $Words[$index] -cmatch '^(if|then|else|elif|while|until|do|\{|\}|!)$') { $index++ }
+    return @($Words | Select-Object -Skip $index)
+}
+
+# Any other command (timeout 30 git commit, Start-Job { git commit }) that holds a git word followed by a commit is a commit that is never plain.
+function Get-NormaNestedCommit {
+    param([string[]]$Words)
+    for ($i = 0; $i -lt $Words.Count; $i++) {
+        if ((($Words[$i] -replace '^.*[\\/]', '') -replace '\.exe$', '') -cne 'git') { continue }
+        $commit = Get-NormaCommitSegment @($Words | Select-Object -Skip $i)
+        if ($null -ne $commit) { return @{ RepoPath = $commit.RepoPath; Plain = $false } }
+    }
+    return $null
+}
+
 function Get-NormaCommitSegment {
     param([string[]]$Words)
+    $Words = @(Skip-NormaShellKeyword $Words)
+    if ($Words.Count -eq 0) { return $null }
     $wrapped = Get-NormaWrappedCommit $Words
     if ($null -ne $wrapped) { return $wrapped }
     $gitWords = Get-NormaGitWord $Words
-    if ($null -eq $gitWords) { return $null }
+    if ($null -eq $gitWords) { return (Get-NormaNestedCommit @($Words | Select-Object -Skip 1)) }
     $global = Read-NormaGitGlobal $gitWords
     if ($global.Index -ge $gitWords.Count) { return $null }
     $sub = Test-NormaCommitSubcommand -Name $gitWords[$global.Index] -Aliases $global.Aliases -RepoPath $global.RepoPath

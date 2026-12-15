@@ -75,5 +75,18 @@
   {"name": "alias given with -c holds commit options", "command": "git -c alias.cm='commit -a' cm -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
   {"name": "shell alias given with -c", "command": "git -c 'alias.go=!git commit -m x' go", "isCommit": true, "isPlain": false, "repoPath": ""},
   {"name": "alias given with -c that is not a commit", "command": "git -c alias.st=status st", "isCommit": false, "isPlain": false, "repoPath": ""},
-  {"name": "alias of an alias given with -c", "command": "git -c alias.ci=commit -c alias.cm=ci cm -m x", "isCommit": true, "isPlain": false, "repoPath": ""}
+  {"name": "alias of an alias given with -c", "command": "git -c alias.ci=commit -c alias.cm=ci cm -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "timeout wrapper", "command": "timeout 30 git commit -am x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "sudo wrapper", "command": "sudo git commit -am x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "xargs wrapper", "command": "xargs git commit -am x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "stdbuf wrapper", "command": "stdbuf -o0 git commit -a -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "brace group", "command": "{ git commit -am x; }", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "if then", "command": "if true; then git commit -am x; fi", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "for do", "command": "for i in 1; do git commit -am x; done", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "negation", "command": "! git commit -am x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "wrapper with a plain commit", "command": "timeout 30 git commit -m x", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "wrapper with git status", "command": "timeout 30 git status", "isCommit": false, "isPlain": false, "repoPath": ""},
+  {"name": "Invoke-Command block", "command": "Invoke-Command { git commit -am x }", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "foreach pipeline block", "command": "1 | % { git commit -am x }", "isCommit": true, "isPlain": false, "repoPath": ""},
+  {"name": "Start-Job block", "command": "Start-Job { git commit -am x }", "isCommit": true, "isPlain": false, "repoPath": ""}
 ]

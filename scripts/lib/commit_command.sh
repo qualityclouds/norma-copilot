@@ -134,20 +134,40 @@ commit_subcommand() {
 commit_segment() {
   local i=0 name words=("$@") plain=1
   NORMA_SEG_COMMIT=0; NORMA_SEG_PLAIN=1; NORMA_SEG_REPO=''; NORMA_SEG_ALIASES=''
-  while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    env_assignment_plain "${words[$i]}" || plain=0
+  while [ "$i" -lt "${#words[@]}" ]; do
+    if [[ ${words[$i]} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then env_assignment_plain "${words[$i]}" || plain=0
+    elif ! shell_keyword "${words[$i]}"; then break; fi
     i=$((i + 1))
   done
   [ "$i" -lt "${#words[@]}" ] || return 0
   name=${words[$i]##*/}; name=${name%.exe}
   if wrapper_command "$name"; then wrapped_commit "${words[@]:$((i + 1))}"; return 0; fi
-  [ "$name" = git ] || return 0
+  if [ "$name" != git ]; then nested_git_commit "${words[@]:$((i + 1))}"; return 0; fi
   i=$((i + 1))
   while [ "$i" -lt "${#words[@]}" ] && [[ ${words[$i]} == -* ]]; do git_global_option; done
   commit_subcommand "${words[$i]:-}" || return 0
   NORMA_SEG_COMMIT=1; [ "$plain" = 1 ] || NORMA_SEG_PLAIN=0
   [ "$NORMA_SEG_VIA_ALIAS" = 0 ] || { NORMA_SEG_PLAIN=0; return 0; }
   commit_options_plain "${words[@]:$((i + 1))}" || NORMA_SEG_PLAIN=0
+}
+
+# shell_keyword WORD: succeeds for the words that open a command inside a compound command (then, do, {, ! ...).
+shell_keyword() {
+  case $1 in if | then | else | elif | while | until | do | '{' | '}' | '!') return 0 ;; esac
+  return 1
+}
+
+# nested_git_commit WORD...: any other command (timeout 30 git commit, sudo git commit, xargs git commit) that
+# holds a git word followed by a commit is a commit that is never plain.
+nested_git_commit() {
+  local words=("$@") j name
+  for j in "${!words[@]}"; do
+    name=${words[$j]##*/}; name=${name%.exe}
+    [ "$name" = git ] || continue
+    commit_segment "${words[@]:$j}"
+    [ "$NORMA_SEG_COMMIT" = 0 ] || { NORMA_SEG_PLAIN=0; return 0; }
+  done
+  NORMA_SEG_COMMIT=0; NORMA_SEG_PLAIN=1; NORMA_SEG_REPO=''
 }
 
 # env_assignment_plain NAME=VALUE: fails for the variables that move git to another index, tree or repository.
