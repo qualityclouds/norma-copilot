@@ -59,14 +59,19 @@ run_git() {
   GIT_TERMINAL_PROMPT=0 run_with_limit "$limit" git -C "$dir" -c core.quotepath=off --no-optional-locks "$@"
 }
 
+# mark_git_hung STATUS: sets NORMA_GIT_HUNG when the status is the one of a command stopped by its time limit.
+mark_git_hung() {
+  case $1 in 124 | 137 | 143) NORMA_GIT_HUNG=1 ;; esac
+}
+
 # repository CWD: sets NORMA_REPO_ROOT and NORMA_REMOTE (the remote is empty when there is none).
 repository() {
   local first
-  NORMA_REPO_ROOT=''; NORMA_REMOTE=''
+  NORMA_REPO_ROOT=''; NORMA_REMOTE=''; NORMA_GIT_HUNG=''
   [ -n "$1" ] && [ -d "$1" ] || return 1
-  NORMA_REPO_ROOT=$(run_git "$1" rev-parse --show-toplevel 2> /dev/null) || { NORMA_REPO_ROOT=''; return 1; }
+  NORMA_REPO_ROOT=$(run_git "$1" rev-parse --show-toplevel 2> /dev/null) || { mark_git_hung $?; NORMA_REPO_ROOT=''; return 1; }
   [ -n "$NORMA_REPO_ROOT" ] || return 1
-  NORMA_REMOTE=$(run_git "$NORMA_REPO_ROOT" remote get-url origin 2> /dev/null) || NORMA_REMOTE=''
+  NORMA_REMOTE=$(run_git "$NORMA_REPO_ROOT" remote get-url origin 2> /dev/null) || { mark_git_hung $?; NORMA_REMOTE=''; }
   if [ -z "$NORMA_REMOTE" ]; then
     first=$(run_git "$NORMA_REPO_ROOT" remote 2> /dev/null | head -n 1)
     [ -z "$first" ] || NORMA_REMOTE=$(run_git "$NORMA_REPO_ROOT" remote get-url "$first" 2> /dev/null)

@@ -4,6 +4,12 @@
 NORMA_REFUSED_TOOL_TEXT='Norma checks the code automatically at the end of the turn and before the commit. Do not call this tool.'
 NORMA_SPLIT_COMMIT_TEXT='Norma checks the staged files before each commit. Run git commit as its own command, after git add, without -a, --include, --only or paths.'
 NORMA_NO_REMOTE_TEXT='Norma checks only git repositories with a remote. Files are not checked.'
+NORMA_GIT_HUNG_TEXT='Norma is not available. Git did not answer in time, so the files are not checked.'
+
+# no_repository_text: why the repository is not known: a git that did not answer, or no repository with a remote.
+no_repository_text() {
+  if [ -n "${NORMA_GIT_HUNG:-}" ]; then printf '%s' "$NORMA_GIT_HUNG_TEXT"; else printf '%s' "$NORMA_NO_REMOTE_TEXT"; fi
+}
 
 event_handler() {
   case $1 in
@@ -64,7 +70,7 @@ handle_prompt_submitted() {
 
 handle_agent_stop() {
   local folder
-  if ! repository "$NORMA_CWD" || [ -z "$NORMA_REMOTE" ]; then format_progress "$NORMA_NO_REMOTE_TEXT"; printf '{}\n'; return 0; fi
+  if ! repository "$NORMA_CWD" || [ -z "$NORMA_REMOTE" ]; then format_progress "$(no_repository_text)"; printf '{}\n'; return 0; fi
   folder=$(session_folder "$NORMA_SESSION_ID")
   dirty_files "$NORMA_REPO_ROOT"
   changed_files "$folder"
@@ -100,7 +106,7 @@ handle_pre_tool_use() {
 check_commit() {
   local cwd=$NORMA_CWD
   if [ -n "$1" ]; then if [[ $1 == /* ]]; then cwd=$1; else cwd=$NORMA_CWD/$1; fi; fi
-  if ! repository "$cwd" || [ -z "$NORMA_REMOTE" ]; then unchecked_answer "$NORMA_NO_REMOTE_TEXT"; return 0; fi
+  if ! repository "$cwd" || [ -z "$NORMA_REMOTE" ]; then unchecked_answer "$(no_repository_text)"; return 0; fi
   staged_files "$NORMA_REPO_ROOT"
   select_files "$NORMA_REPO_ROOT" index
   if [ "${#SEND_PATH[@]}" -eq 0 ]; then printf '{}\n'; return 0; fi

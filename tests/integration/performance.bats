@@ -115,6 +115,7 @@ assert_hung_git_answer() {
   [ "$status" -eq 0 ]
   [ "$ELAPSED" -lt 55 ]
   [[ $output == *'{"type":"progress"'* ]]
+  [[ $output == *'not available'* ]]
   [ "$(printf '%s\n' "$output" | tail -n 1)" = '{}' ]
 }
 

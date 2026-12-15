@@ -70,6 +70,7 @@ function Wait-NormaGitOutput {
 function Wait-NormaGit {
     param($Info, [double]$LimitSec, [string]$StdinText)
     $failed = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) }
+    $script:NormaGitHung = $true
     if ($LimitSec -le 0) { return $failed }
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
@@ -82,6 +83,7 @@ function Wait-NormaGit {
         $left = [Math]::Max(1, $limitMs - [int]$clock.ElapsedMilliseconds)
         if (-not $process.WaitForExit($left)) { Stop-NormaGit $process; return $failed }
         Wait-NormaGitOutput $copy $errors
+        $script:NormaGitHung = $false
         return @{ ExitCode = $process.ExitCode; Bytes = $memory.ToArray() }
     } catch {
         return $failed

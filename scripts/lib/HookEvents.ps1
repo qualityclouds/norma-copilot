@@ -9,7 +9,14 @@ $script:NormaHandlers = @{
 }
 $script:NormaRefusedToolText = 'Norma checks the code automatically at the end of the turn and before the commit. Do not call this tool.'
 $script:NormaNoRemoteText = 'Norma checks only git repositories with a remote. Files are not checked.'
+$script:NormaGitHungText = 'Norma is not available. Git did not answer in time, so the files are not checked.'
 $script:NormaSplitCommitText = 'Norma checks the staged files before each commit. Run git commit as its own command, after git add, without -a, --include, --only or paths.'
+
+# Why the repository is not known: a git that did not answer (its last call did not finish), or no repository with a remote.
+function Get-NormaNoRepositoryText {
+    if ($script:NormaGitHung) { return $script:NormaGitHungText }
+    return $script:NormaNoRemoteText
+}
 
 function Invoke-NormaHook {
     param([string]$HookEvent)
@@ -68,7 +75,7 @@ function Get-NormaTurnId {
 function Invoke-NormaAgentStop {
     param($Context)
     $repository = Get-NormaRepository $Context.Cwd
-    if (-not $repository -or -not $repository.RemoteUrl) { return @((Format-NormaProgress $script:NormaNoRemoteText), '{}') }
+    if (-not $repository -or -not $repository.RemoteUrl) { return @((Format-NormaProgress (Get-NormaNoRepositoryText)), '{}') }
     $folder = Get-NormaSessionFolder $Context.SessionId
     $dirty = @(Get-NormaDirtyFile $repository.Root)
     $hashes = Get-NormaWorktreeHash $repository.Root @($dirty | ForEach-Object { $_.Path })
@@ -106,7 +113,7 @@ function Invoke-NormaCommitCheck {
     param($Context, $Form)
     $cwd = if ($Form.RepoPath) { Join-NormaRepoPath $Context.Cwd $Form.RepoPath } else { $Context.Cwd }
     $repository = Get-NormaRepository $cwd
-    if (-not $repository -or -not $repository.RemoteUrl) { return (Resolve-NormaUnchecked $Context $script:NormaNoRemoteText) }
+    if (-not $repository -or -not $repository.RemoteUrl) { return (Resolve-NormaUnchecked $Context (Get-NormaNoRepositoryText)) }
     $staged = Select-NormaSentFile (Get-NormaStagedFile $repository.Root)
     $files = @(Add-NormaFileContent $staged $repository.Root 'index')
     if ($files.Count -eq 0) { return @('{}') }

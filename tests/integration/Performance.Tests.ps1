@@ -93,6 +93,7 @@ Describe 'the time limits of the PowerShell hook' -Tag 'Performance' {
         $result.ExitCode | Should -Be 0
         $result.Seconds | Should -BeLessThan 55
         $result.Output[0] | Should -BeLike '{"type":"progress"*'
+        $result.Output[0] | Should -BeLike '*not available*'
         $result.Output[-1] | Should -BeExactly '{}'
     }
 
