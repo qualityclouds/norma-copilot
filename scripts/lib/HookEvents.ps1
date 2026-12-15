@@ -23,7 +23,6 @@ function Invoke-NormaHook {
     $handler = $script:NormaHandlers[$HookEvent]
     if (-not $handler) { return @('{}') }
     $script:NormaDeadline = [datetime]::UtcNow.AddSeconds(52)
-    Initialize-NormaHttp
     $hookInput = if ($HookEvent -eq 'status') { New-Object PSObject } else { Read-NormaHookInput }
     $context = Get-NormaContext $HookEvent $hookInput
     return @(& $handler $context)
@@ -34,7 +33,7 @@ function Get-NormaContext {
     $cwd = [string](Get-NormaField $HookInput @('cwd'))
     if (-not $cwd) { $cwd = (Get-Location).Path }
     return @{
-        HookEvent = $HookEvent; Input = $HookInput; Cwd = $cwd; Config = (Get-NormaConfig)
+        HookEvent = $HookEvent; Input = $HookInput; Cwd = $cwd; Config = $(if ($HookEvent -eq 'preToolUse') { $null } else { Get-NormaConfig })
         SessionId = [string](Get-NormaField $HookInput @('sessionId', 'session_id'))
         ToolCallId = [string](Get-NormaField $HookInput @('toolCallId', 'tool_use_id'))
         TranscriptPath = [string](Get-NormaField $HookInput @('transcriptPath', 'transcript_path'))
@@ -74,13 +73,20 @@ function Get-NormaTurnId {
 
 function Invoke-NormaAgentStop {
     param($Context)
+    # The reads that do not need the top folder start first, so that the four git calls run at the same time.
+    $dirtyCall = Start-NormaDirtyFile $Context.Cwd
+    $modesCall = Start-NormaTrackedMode $Context.Cwd
     $repository = Get-NormaRepository $Context.Cwd
-    if (-not $repository -or -not $repository.RemoteUrl) { return @((Format-NormaProgress (Get-NormaNoRepositoryText)), '{}') }
+    if (-not $repository -or -not $repository.RemoteUrl) {
+        # A started git that nobody waits for is never stopped, and it keeps the pipes of the hook open.
+        [void](Complete-NormaGit $dirtyCall); [void](Complete-NormaGit $modesCall)
+        return @((Format-NormaProgress (Get-NormaNoRepositoryText)), '{}')
+    }
     $folder = Get-NormaSessionFolder $Context.SessionId
-    $dirty = @(Get-NormaDirtyFile $repository.Root)
+    $dirty = @(Get-NormaDirtyFile $repository.Root $dirtyCall)
     $hashes = Get-NormaWorktreeHash $repository.Root @($dirty | ForEach-Object { $_.Path })
     $changed = Find-NormaTurnChange (Read-NormaTurn $folder) $dirty $hashes
-    $selected = Select-NormaSentFile $changed (Get-NormaTrackedMode $repository.Root)
+    $selected = Select-NormaSentFile $changed (Get-NormaTrackedMode $repository.Root $modesCall)
     $files = @(Add-NormaFileContent $selected $repository.Root 'disk')
     if ($files.Count -eq 0) { return @('{}') }
     $Context.Repository = $repository
@@ -112,6 +118,7 @@ function Invoke-NormaPreToolUse {
 function Invoke-NormaCommitCheck {
     param($Context, $Form)
     $cwd = if ($Form.RepoPath) { Join-NormaRepoPath $Context.Cwd $Form.RepoPath } else { $Context.Cwd }
+    $Context.Config = Get-NormaConfig
     $repository = Get-NormaRepository $cwd
     if (-not $repository -or -not $repository.RemoteUrl) { return (Resolve-NormaUnchecked $Context (Get-NormaNoRepositoryText)) }
     $staged = Select-NormaSentFile (Get-NormaStagedFile $repository.Root)

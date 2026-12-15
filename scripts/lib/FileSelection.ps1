@@ -116,7 +116,7 @@ function Read-NormaDiskFile {
     try {
         $full = Join-Path $Root $Path
         # A link on disk can point to a file outside the repository.
-        if ((Get-Item -LiteralPath $full -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return $null }
+        if ([System.IO.File]::GetAttributes($full) -band [System.IO.FileAttributes]::ReparsePoint) { return $null }
         return , (Read-NormaFilePrefix $full)
     } catch { return $null }
 }

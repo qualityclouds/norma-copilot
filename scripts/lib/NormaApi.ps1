@@ -1,8 +1,11 @@
 # HTTP to Norma and to Keycloak with HttpClient (Windows PowerShell 5.1 has no -Form on Invoke-RestMethod).
 
+# Loaded when the first HTTP type is needed: a hook that never calls the API does not pay for it. Safe to call again.
 function Initialize-NormaHttp {
+    if ($script:NormaHttpReady) { return }
     Add-Type -AssemblyName System.Net.Http
     [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+    $script:NormaHttpReady = $true
 }
 
 function Get-NormaConfig {
@@ -15,6 +18,7 @@ function Get-NormaConfig {
 
 function Get-NormaHttpClient {
     param([double]$TimeoutSec)
+    Initialize-NormaHttp
     $client = New-Object System.Net.Http.HttpClient
     $client.Timeout = [TimeSpan]::FromSeconds([math]::Max(1, $TimeoutSec))
     return $client
@@ -67,6 +71,7 @@ function Get-NormaBytesPart {
 
 function Send-NormaHookBatch {
     param($Context, $Batch)
+    Initialize-NormaHttp
     $url = $Context.Config.ApiBase + '/api/v1/plugin/copilot/hooks/' + $Context.Endpoint
     $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $url)
     $request.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $Context.Token)

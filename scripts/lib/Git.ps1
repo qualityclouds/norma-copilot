@@ -33,9 +33,15 @@ function Get-NormaGitPath {
 
 function Invoke-NormaGit {
     param([string]$WorkDir, [string[]]$Arguments, [int]$TimeoutSec = 10, [string]$StdinText = $null)
+    return Complete-NormaGit (Start-NormaGit -WorkDir $WorkDir -Arguments $Arguments -TimeoutSec $TimeoutSec -StdinText $StdinText)
+}
+
+# Starts git and returns at once, so that independent reads run at the same time. Complete-NormaGit gives the result.
+function Start-NormaGit {
+    param([string]$WorkDir, [string[]]$Arguments, [int]$TimeoutSec = 10, [string]$StdinText = $null)
     $limit = [math]::Min($TimeoutSec, (Get-NormaSecondsLeft))
     $gitPath = Get-NormaGitPath
-    if (-not $gitPath) { return @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } }
+    if (-not $gitPath) { return @{ Result = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } } }
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $gitPath
     $info.Arguments = ((@('-c', 'core.quotepath=off', '--no-optional-locks') + $Arguments) | ForEach-Object { ConvertTo-NormaArgument $_ }) -join ' '
@@ -46,7 +52,7 @@ function Invoke-NormaGit {
     $info.RedirectStandardError = $true
     $info.RedirectStandardInput = ($null -ne $StdinText)
     $info.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
-    return Wait-NormaGit -Info $info -LimitSec $limit -StdinText $StdinText
+    return Start-NormaGitProcess -Info $info -LimitSec $limit -StdinText $StdinText
 }
 
 # Writes the text to the stdin of git within the limit: a git that never reads its stdin must not block the hook.
@@ -67,24 +73,35 @@ function Wait-NormaGitOutput {
     [void]$Errors.Wait(500)
 }
 
-function Wait-NormaGit {
+function Start-NormaGitProcess {
     param($Info, [double]$LimitSec, [string]$StdinText)
-    $failed = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) }
     $script:NormaGitHung = $true
-    if ($LimitSec -le 0) { return $failed }
+    if ($LimitSec -le 0) { return @{ Result = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } } }
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $process = [System.Diagnostics.Process]::Start($Info)
         $memory = New-Object System.IO.MemoryStream
-        $copy = $process.StandardOutput.BaseStream.CopyToAsync($memory)
-        $errors = $process.StandardError.ReadToEndAsync()
-        $limitMs = [int]($LimitSec * 1000)
-        if (-not (Write-NormaGitStdin -Process $process -StdinText $StdinText -LimitMs $limitMs)) { Stop-NormaGit $process; return $failed }
-        $left = [Math]::Max(1, $limitMs - [int]$clock.ElapsedMilliseconds)
-        if (-not $process.WaitForExit($left)) { Stop-NormaGit $process; return $failed }
-        Wait-NormaGitOutput $copy $errors
+        $call = @{ Result = $null; Process = $process; Memory = $memory; Clock = $clock; LimitMs = [int]($LimitSec * 1000) }
+        $call.Copy = $process.StandardOutput.BaseStream.CopyToAsync($memory)
+        $call.Errors = $process.StandardError.ReadToEndAsync()
+        if (-not (Write-NormaGitStdin -Process $process -StdinText $StdinText -LimitMs $call.LimitMs)) { Stop-NormaGit $process; $call.Result = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } }
+        return $call
+    } catch {
+        return @{ Result = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) } }
+    }
+}
+
+# Waits for a started git within its own limit, counted from its start.
+function Complete-NormaGit {
+    param($Call)
+    if ($Call.Result) { return $Call.Result }
+    $failed = @{ ExitCode = -1; Bytes = (New-Object byte[] 0) }
+    try {
+        $left = [Math]::Max(1, $Call.LimitMs - [int]$Call.Clock.ElapsedMilliseconds)
+        if (-not $Call.Process.WaitForExit($left)) { Stop-NormaGit $Call.Process; return $failed }
+        Wait-NormaGitOutput $Call.Copy $Call.Errors
         $script:NormaGitHung = $false
-        return @{ ExitCode = $process.ExitCode; Bytes = $memory.ToArray() }
+        return @{ ExitCode = $Call.Process.ExitCode; Bytes = $Call.Memory.ToArray() }
     } catch {
         return $failed
     }
@@ -117,12 +134,22 @@ function Remove-NormaRemoteCredential {
     return ($Url -replace '^(?i)(https?://)[^/@]*@', '$1')
 }
 
+function Get-NormaCallText {
+    param($Call)
+    $result = Complete-NormaGit $Call
+    if ($result.ExitCode -ne 0) { return $null }
+    return (ConvertFrom-NormaGitByte $result.Bytes).Trim()
+}
+
+# The top folder and the origin are asked at the same time: they do not depend on each other.
 function Get-NormaRepository {
     param([string]$Cwd)
     if (-not $Cwd -or -not (Test-Path -LiteralPath $Cwd -PathType Container)) { return $null }
-    $root = Get-NormaGitText $Cwd @('rev-parse', '--show-toplevel')
+    $rootCall = Start-NormaGit $Cwd @('rev-parse', '--show-toplevel')
+    $originCall = Start-NormaGit $Cwd @('remote', 'get-url', 'origin')
+    $root = Get-NormaCallText $rootCall
+    $remote = Get-NormaCallText $originCall
     if (-not $root) { return $null }
-    $remote = Get-NormaGitText $root @('remote', 'get-url', 'origin')
     if (-not $remote) {
         $first = Get-NormaGitText $root @('remote')
         if ($first) { $remote = Get-NormaGitText $root @('remote', 'get-url', @($first -split "`n")[0].Trim()) }
@@ -130,9 +157,16 @@ function Get-NormaRepository {
     return @{ Root = $root; RemoteUrl = (Remove-NormaRemoteCredential $remote) }
 }
 
+# The paths of porcelain v1 are relative to the top folder of the repository, whatever the folder where git runs.
+function Start-NormaDirtyFile {
+    param([string]$WorkDir)
+    return Start-NormaGit $WorkDir @('status', '--porcelain=v1', '-z', '--untracked-files=no')
+}
+
 function Get-NormaDirtyFile {
-    param([string]$Root)
-    $result = Invoke-NormaGit $Root @('status', '--porcelain=v1', '-z', '--untracked-files=no')
+    param([string]$Root, $Call = $null)
+    if ($null -eq $Call) { $Call = Start-NormaDirtyFile $Root }
+    $result = Complete-NormaGit $Call
     if ($result.ExitCode -ne 0) { return @() }
     $entries = (ConvertFrom-NormaGitByte $result.Bytes) -split "`0"
     $files = @()
@@ -164,10 +198,16 @@ function Get-NormaStagedFile {
     return $files
 }
 
+function Start-NormaTrackedMode {
+    param([string]$WorkDir)
+    return Start-NormaGit $WorkDir @('ls-files', '-s', '-z', '--full-name')
+}
+
 function Get-NormaTrackedMode {
-    param([string]$Root)
+    param([string]$Root, $Call = $null)
     $modes = @{}
-    $result = Invoke-NormaGit $Root @('ls-files', '-s', '-z')
+    if ($null -eq $Call) { $Call = Start-NormaTrackedMode $Root }
+    $result = Complete-NormaGit $Call
     if ($result.ExitCode -ne 0) { return $modes }
     foreach ($entry in ((ConvertFrom-NormaGitByte $result.Bytes) -split "`0")) {
         $match = [regex]::Match($entry, '^(\d{6}) [0-9a-f]+ \d\t(.*)$')
