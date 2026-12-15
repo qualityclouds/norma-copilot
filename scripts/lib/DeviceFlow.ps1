@@ -27,20 +27,49 @@ function Open-NormaBrowser {
     try { Start-Process -FilePath $Url; return $true } catch { return $false }
 }
 
+# A value of the server that goes into the login message or the state: only plain token characters.
+function Get-NormaPlainToken {
+    param($Value)
+    $text = [string]$Value
+    if ($text -cmatch '^[A-Za-z0-9._~+/=-]+$') { return $text }
+    return $null
+}
+
+# A URL of the server: kept only when it has the origin of the issuer and only URL characters, else the default.
+function Get-NormaSafeUri {
+    param($Value, [string]$Issuer, [string]$Default)
+    $target = $null
+    if (-not [uri]::TryCreate([string]$Value, [System.UriKind]::Absolute, [ref]$target)) { return $Default }
+    if ($target.Authority -ne ([uri]$Issuer).Authority -or $target.Scheme -ne ([uri]$Issuer).Scheme) { return $Default }
+    if ([string]$Value -cnotmatch '^[A-Za-z0-9:/._~?=&%+-]+$') { return $Default }
+    return [string]$Value
+}
+
+# A number of the server: the default when it is missing, not a number or not positive.
+function Get-NormaServerNumber {
+    param($Value, [int]$Default)
+    $number = 0
+    if (-not [int]::TryParse([string]$Value, [ref]$number) -or $number -le 0) { return $Default }
+    return $number
+}
+
 function Request-NormaDeviceCode {
     param($Config)
     $url = $Config.Issuer + '/protocol/openid-connect/auth/device'
     $answer = Invoke-NormaForm $url @{ client_id = $Config.ClientId; scope = $script:NormaScope }
     $body = ConvertFrom-NormaTokenBody $answer.Body
-    if ($answer.Status -ne 200 -or -not $body -or -not $body.device_code) { return $null }
-    $interval = if ($body.interval) { [int]$body.interval } else { 5 }
-    $verify = if ($body.verification_uri) { [string]$body.verification_uri } else { $Config.Issuer + '/device' }
+    if ($answer.Status -ne 200 -or -not $body) { return $null }
+    $deviceCode = Get-NormaPlainToken $body.device_code
+    $userCode = Get-NormaPlainToken $body.user_code
+    if (-not $deviceCode -or -not $userCode) { return $null }
+    $verify = Get-NormaSafeUri $body.verification_uri $Config.Issuer ($Config.Issuer + '/device')
+    $now = Get-NormaNow
     $state = @{
-        device_code = [string]$body.device_code; user_code = [string]$body.user_code; verification_uri = $verify
-        interval = $interval; expires_at = (Get-NormaNow) + [int]$body.expires_in; last_poll = (Get-NormaNow)
+        device_code = $deviceCode; user_code = $userCode; verification_uri = $verify
+        interval = (Get-NormaServerNumber $body.interval 5); expires_at = $now + (Get-NormaServerNumber $body.expires_in 600); last_poll = $now
     }
     Save-NormaDeviceState $Config.Issuer $state
-    $complete = if ($body.verification_uri_complete) { [string]$body.verification_uri_complete } else { $verify }
+    $complete = Get-NormaSafeUri $body.verification_uri_complete $Config.Issuer $verify
     [void](Open-NormaBrowser $complete $Config.Issuer)
     return $state
 }
@@ -63,7 +92,7 @@ function Receive-NormaDeviceToken {
 function Save-NormaTokenBody {
     param($Config, $Body, $Old)
     $refresh = if ($Body.refresh_token) { [string]$Body.refresh_token } else { [string]$Old.refresh_token }
-    $expires = if ($Body.expires_in) { [int]$Body.expires_in } else { 300 }
+    $expires = Get-NormaServerNumber $Body.expires_in 300
     Save-NormaCredential $Config.Issuer @{ access_token = [string]$Body.access_token; refresh_token = $refresh; expires_at = (Get-NormaNow) + $expires }
 }
 

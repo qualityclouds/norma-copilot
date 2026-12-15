@@ -37,6 +37,30 @@ Describe 'Request-NormaDeviceCode' {
         $state.interval | Should -Be 5
     }
 
+    It 'replaces a verification_uri outside the issuer origin by the device page' {
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"device_code":"d3","user_code":"IJ-KL","verification_uri":"https://evil.example.org/x","expires_in":600}' } }
+        $state = Request-NormaDeviceCode $Config
+        $state.verification_uri | Should -BeExactly 'https://account.example.com/realms/test/device'
+        (Get-NormaLoginMessage $state) | Should -Not -Match 'evil'
+    }
+
+    It 'stores no state when the device code or the user code is not a plain token or is missing' {
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"device_code":"d;exp=a[$(touch P)]","user_code":"AB-CD","expires_in":600}' } }
+        Request-NormaDeviceCode $Config | Should -BeNullOrEmpty
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"device_code":"d4","expires_in":600}' } }
+        Request-NormaDeviceCode $Config | Should -BeNullOrEmpty
+    }
+
+    It 'uses 5 and 600 when interval and expires_in are not numbers or are missing' {
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"device_code":"d5","user_code":"MN-OP","interval":"soon","expires_in":"never"}' } }
+        $before = Get-NormaNow
+        $state = Request-NormaDeviceCode $Config
+        $state.interval | Should -Be 5
+        $state.expires_at | Should -BeGreaterOrEqual ($before + 600)
+        Mock Invoke-NormaForm { @{ Status = 200; Body = '{"device_code":"d6","user_code":"QR-ST"}' } }
+        (Request-NormaDeviceCode $Config).expires_at | Should -BeGreaterOrEqual ($before + 600)
+    }
+
     It 'answers nothing when Keycloak does not answer 200' {
         Mock Invoke-NormaForm { @{ Status = 500; Body = 'boom' } }
         Request-NormaDeviceCode $Config | Should -BeNullOrEmpty
