@@ -54,16 +54,61 @@ function Limit-NormaPart {
 
 function Add-NormaFileContent {
     param($Files, [string]$Root, [string]$Source)
+    $specs = @()
+    foreach ($file in @($Files)) {
+        $base = if ($file.OldPath) { $file.OldPath } else { $file.Path }
+        $specs += ('HEAD:' + $base)
+        if ($Source -eq 'index') { $specs += (':' + $file.Path) }
+    }
+    $blobs = Read-NormaBlobSet $Root $specs
     $loaded = @()
     foreach ($file in @($Files)) {
-        $bytes = if ($Source -eq 'index') { Limit-NormaPart (Read-NormaBlob $Root (':' + $file.Path)) } else { Read-NormaDiskFile $Root $file.Path }
+        $bytes = if ($Source -eq 'index') { $blobs[(':' + $file.Path)] } else { Read-NormaDiskFile $Root $file.Path }
         if ($null -eq $bytes -or (Test-NormaBinary $bytes)) { continue }
         $basePath = if ($file.OldPath) { $file.OldPath } else { $file.Path }
         $file.New = $bytes
-        $file.Base = Limit-NormaPart (Read-NormaBlob $Root ('HEAD:' + $basePath))
+        $file.Base = $blobs[('HEAD:' + $basePath)]
         $loaded += $file
     }
     return $loaded
+}
+
+# Reads many blobs with two git calls (the size check, then the content) in place of one git process for each:
+# a process costs about 0.1 s on Windows. A blob over the cap or a name with a line break is read alone.
+function Read-NormaBlobSet {
+    param([string]$Root, [string[]]$Specs)
+    $blobs = @{}
+    $unique = @($Specs | Select-Object -Unique)
+    $small = @()
+    $check = Invoke-NormaGit $Root @('cat-file', '--batch-check') -StdinText (($unique -join "`n") + "`n")
+    $lines = if ($check.ExitCode -eq 0) { @((ConvertFrom-NormaGitByte $check.Bytes) -split "`n") } else { @() }
+    for ($i = 0; $i -lt $unique.Count; $i++) {
+        $line = if ($i -lt $lines.Count) { $lines[$i].TrimEnd("`r") } else { '' }
+        if ($unique[$i] -match '[\r\n]' -or -not $line) { $blobs[$unique[$i]] = Limit-NormaPart (Read-NormaBlob $Root $unique[$i]) }
+        elseif ($line -match ' blob (\d+)$' -and [long]$Matches[1] -le $script:NormaPartBytes) { $small += $unique[$i] }
+        elseif ($line -match ' blob \d+$') { $blobs[$unique[$i]] = Limit-NormaPart (Read-NormaBlob $Root $unique[$i]) }
+        else { $blobs[$unique[$i]] = $null }
+    }
+    Read-NormaBlobContent $Root $small $blobs
+    return $blobs
+}
+
+# Fills $Blobs with the content of the blobs of $Small (all at most the cap): git writes "oid blob size", the bytes, a line break.
+function Read-NormaBlobContent {
+    param([string]$Root, [string[]]$Small, $Blobs)
+    if ($Small.Count -eq 0) { return }
+    $result = Invoke-NormaGit $Root @('cat-file', '--batch') -StdinText (($Small -join "`n") + "`n")
+    $bytes = $result.Bytes
+    $position = 0
+    foreach ($spec in $Small) {
+        $end = if ($result.ExitCode -eq 0) { [Array]::IndexOf($bytes, [byte]10, $position) } else { -1 }
+        $size = if ($end -gt 0) { [long](([System.Text.Encoding]::ASCII.GetString($bytes, $position, $end - $position)) -split ' ')[-1] } else { -1 }
+        if ($size -lt 0 -or $end + 1 + $size -gt $bytes.Length) { $Blobs[$spec] = Limit-NormaPart (Read-NormaBlob $Root $spec); continue }
+        $content = New-Object byte[] $size
+        [Array]::Copy($bytes, $end + 1, $content, 0, $size)
+        $Blobs[$spec] = $content
+        $position = $end + 1 + $size + 1
+    }
 }
 
 function Read-NormaDiskFile {

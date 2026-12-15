@@ -7,20 +7,26 @@ NORMA_PART_BYTES=1048577 # the server reads at most 1 MB + 1 byte of a part and 
 
 lowercase() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
+# The rules of excluded-files.txt in lower case, read once per hook call: a fork per rule and per file is slow with many files.
+load_exclude_rules() {
+  [ -n "${NORMA_EXCLUDE_RULES+x}" ] || NORMA_EXCLUDE_RULES=$(tr '[:upper:]' '[:lower:]' < "$NORMA_ROOT/scripts/excluded-files.txt")
+}
+
 # excluded_name PATH: true when the name is excluded (.env files, and the rules of excluded-files.txt; the last match wins).
 excluded_name() {
   local name rule excluded=1 pattern
   name=$(lowercase "${1##*/}")
   case $name in .env | .env.*) return 0 ;; esac
+  load_exclude_rules
   while IFS= read -r rule || [ -n "$rule" ]; do
     rule=${rule%$'\r'}
     case $rule in '' | '#'*) continue ;; esac
-    pattern=$(lowercase "${rule#!}")
+    pattern=${rule#!}
     # shellcheck disable=SC2053
     if [[ $name == $pattern ]]; then
       if [[ $rule == '!'* ]]; then excluded=1; else excluded=0; fi
     fi
-  done < "$NORMA_ROOT/scripts/excluded-files.txt"
+  done <<< "$NORMA_EXCLUDE_RULES"
   return $excluded
 }
 
