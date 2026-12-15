@@ -9,20 +9,23 @@ setup() {
   . "$ROOT/scripts/lib/git.sh"
 }
 
-# elapsed COMMAND...: runs it and prints the seconds it took on the last line.
+# now_ms: the clock in milliseconds (date has no %N on macOS; perl is on every runner).
+now_ms() { perl -MTime::HiRes=time -e 'printf "%d", time() * 1000'; }
+
+# elapsed COMMAND...: runs it and prints the milliseconds it took.
 elapsed() {
   local start end
-  start=$(date +%s)
-  "$@" || true
-  end=$(date +%s)
-  printf '%s' $((end - start))
+  start=$(now_ms)
+  "$@" > /dev/null 2>&1 || true
+  end=$(now_ms)
+  printf "%s" $((end - start))
 }
 
 @test "the watchdog stops a command that is too slow, far before its 30 seconds" {
   export NORMA_FORCE_WATCHDOG=1
   local took
   took=$(elapsed run_with_limit 1 sleep 30)
-  [ "$took" -lt 5 ]
+  [ "$took" -lt 3000 ]
   run -143 run_with_limit 1 sleep 30
 }
 
@@ -42,7 +45,7 @@ elapsed() {
 
 @test "the watchdog returns at once for a fast command: no wait for its timer" {
   export NORMA_FORCE_WATCHDOG=1
-  [ "$(elapsed run_with_limit 20 true)" -lt 3 ]
+  [ "$(elapsed run_with_limit 20 true)" -lt 3000 ]
 }
 
 @test "with timeout the limit is the timeout of the system" {
