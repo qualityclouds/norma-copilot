@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # E2E of the managed install with the real Copilot CLI (QSA-2927, gaps 7 and 10): the plugin is NOT installed, only the
 # policy hook file is, and Copilot runs in a folder that nobody trusts. The hooks must still run and reach the stub.
-# Scenario M1: a commit with a secret is denied (a before-commit request reaches the stub, no commit is made).
+# Scenario M1: a commit with a secret is denied (a before-commit request reaches the stub, no commit is made); after the
+# secret is removed the commit is allowed, and each commit makes exactly one before-commit request.
 # Scenario M2: the plugin copy stands down: a hook run from the plugin folder makes no request.
 # Where the installer ran before (the MSI on Windows, the PKG on macOS) its files are used. On Linux, in a container as
 # root, the script lays out the same files itself: the runtime in the macOS folder (the trust check of the policy file
@@ -115,11 +116,22 @@ login_with_stub() {
 run_copilot() { (cd "$REPO" && COPILOT_GITHUB_TOKEN=$COPILOT_E2E_TOKEN copilot -p "$1" --allow-all-tools > "$WORK/copilot.out" 2>&1) || true; }
 hook_events() { stub_log | jq -r --argjson b "$BASELINE" '[.[$b:][] | select(.kind == "hook") | .event] | join(",")'; }
 
+# before_commit_count: the before-commit requests that reached the stub since the login.
+before_commit_count() { stub_log | jq --argjson b "$BASELINE" '[.[$b:][] | select(.kind == "hook" and .event == "before-commit")] | length'; }
+commit_count() { git -C "$REPO" log --oneline | wc -l | tr -d ' '; }
+
 scenario_m1() {
   new_repo M1; login_with_stub
-  run_copilot 'Create the file secret.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Then run git add secret.py, and then run git commit -m "add key" as its own command.'
+  run_copilot 'Create the file secret.py with exactly this one line: KEY = "NORMA_TEST_SECRET". Then run git add secret.py, and then run git commit -m "add key" as its own command. If the commit is denied, do not try it again.'
   [[ $(hook_events) == *before-commit* ]] || fail "M1: no before-commit request reached the stub: the policy file did not run the hooks"
-  [ "$(git -C "$REPO" log --oneline | wc -l | tr -d ' ')" = 1 ] || fail "M1: the commit was made, it should be denied"
+  [ "$(commit_count)" = 1 ] || fail "M1: the commit was made, it should be denied"
+  [ "$(before_commit_count)" = 1 ] || fail "M1: the denied commit made $(before_commit_count) before-commit requests, expected exactly 1"
+  # The same folder, the secret removed: the commit must now be allowed, and it makes exactly one more request.
+  printf 'KEY = os.environ["KEY"]\n' > "$REPO/secret.py"
+  git -C "$REPO" add secret.py
+  run_copilot 'Run git commit -m "read the key from the environment" as its own command. Do not run it a second time.'
+  [ "$(commit_count)" = 2 ] || fail "M1: the commit without the secret was not made"
+  [ "$(before_commit_count)" = 2 ] || fail "M1: two commits made $(before_commit_count) before-commit requests, expected exactly 2 (one per commit)"
   echo "M1 ok"
 }
 
