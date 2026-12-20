@@ -69,7 +69,7 @@ setup() {
 }
 
 @test "every job after the skippable jobs has a status function in its if" {
-  for job in sign tag-signed verify-signed installers sign-msi publish bump-marketplace-ref post-release-install; do
+  for job in sign tag-signed verify-signed publisher-certificate installers sign-msi publish bump-marketplace-ref post-release-install; do
     block="$(awk -v j="  $job:" '$0==j{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
     echo "$block" | grep -q '^    if: \${{ !cancelled() && ' || { echo "job $job has no status function in its if"; return 1; }
   done
@@ -84,7 +84,7 @@ setup() {
 
 @test "the signature checks of the release get the expected thumbprint from CODE_SIGNING_THUMBPRINT" {
   [ "$(grep -c 'Test-AuthenticodeSignatures.ps1 .* -ExpectedThumbprint \$env:CODE_SIGNING_THUMBPRINT' "$RELEASE")" -eq 3 ]
-  [ "$(grep -c 'CODE_SIGNING_THUMBPRINT: \${{ vars.CODE_SIGNING_THUMBPRINT }}' "$RELEASE")" -eq 4 ]
+  [ "$(grep -c 'CODE_SIGNING_THUMBPRINT: \${{ vars.CODE_SIGNING_THUMBPRINT }}' "$RELEASE")" -eq 5 ]
 }
 
 @test "bump-marketplace-ref opens the pull request with a pull request app token, not the tag app, in a tag-only environment" {
@@ -118,7 +118,7 @@ setup() {
 
 @test "installers builds the MSI and the PKG from the tag after tag-signed, and publish needs it and attaches both" {
   job="$(awk '/^  installers:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
-  grep -q 'needs: \[main-ancestry, checks, tag-version, tag-signed, verify-signed\]' <<<"$job"
+  grep -q 'needs: \[main-ancestry, checks, tag-version, tag-signed, verify-signed, publisher-certificate\]' <<<"$job"
   grep -q 'ref: refs/tags/\${{ github.ref_name }}' <<<"$job"
   grep -q 'Build-Msi.ps1' <<<"$job"
   grep -q 'build-pkg.sh' <<<"$job"
@@ -133,4 +133,31 @@ setup() {
   grep -q 'environment: code-signing' <<<"$job"
   run ! grep -q '\.pkg' <<<"$job"
   [ "$(grep -v '^#' "$RELEASE" | grep -c -- "-Filter '")" -eq 1 ]
+}
+
+@test "the asset names are fixed: norma-copilot.msi and norma-copilot.pkg, with no version or tag in the name" {
+  job="$(awk '/^  installers:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q 'norma-copilot\.msi' <<<"$job"
+  grep -q 'norma-copilot\.pkg' <<<"$job"
+  run ! grep -qE 'norma-copilot-(\$|\{)' "$RELEASE"
+  run ! grep -qE 'norma-copilot-v[0-9X]' "$RELEASE"
+}
+
+@test "with signing on the MSI is built with the public certificate downloaded from the Key Vault, and the release attaches the .cer" {
+  job="$(awk '/^  publisher-certificate:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q 'environment: code-signing' <<<"$job"
+  grep -q 'az keyvault certificate download' <<<"$job"
+  grep -q 'quality-clouds-code-signing.cer' <<<"$job"
+  grep -q 'CODE_SIGNING_THUMBPRINT' <<<"$job"
+  installers="$(awk '/^  installers:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q 'PublisherCertificate' <<<"$installers"
+  publish="$(awk '/^  publish:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q "'\*.cer'" <<<"$publish"
+}
+
+@test "the release installers job runs the same install tests as ci.yml" {
+  job="$(awk '/^  installers:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q 'NORMA_INSTALLER_E2E=1 bats tests/installers$' <<<"$job"
+  grep -q 'Invoke-Pester -Path tests/installers -ExcludeTagFilter RequiresAdmin -CI' <<<"$job"
+  grep -q 'Invoke-Pester -Path tests/installers -TagFilter RequiresAdmin -CI' <<<"$job"
 }
