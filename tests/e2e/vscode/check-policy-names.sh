@@ -13,7 +13,12 @@ find_app() {
   [ -z "${1:-}" ] || { printf '%s' "$1"; return; }
   local bin
   bin=$(command -v code) || return 0
-  dirname "$(dirname "$(readlink -f "$bin")")"
+  local base resources
+  base=$(dirname "$(dirname "$(readlink -f "$bin")")")
+  # A VS Code with a versioned folder (Windows user install, after an update) keeps resources/app in a subfolder.
+  # The newest one is the one that runs after the update.
+  resources=$(ls -dt "$base"/*/resources/app/out 2> /dev/null | head -n 1)
+  if [ -n "$resources" ]; then dirname "$(dirname "$(dirname "$resources")")"; else printf '%s' "$base"; fi
 }
 
 # The names are the words of the doc inside backticks on a line that starts with "- Name:".
