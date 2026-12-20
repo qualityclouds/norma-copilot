@@ -6,6 +6,7 @@ The first line on stdout is the port. /_stub/* paths control and read the stub.
 """
 import base64
 import json
+import os
 import socketserver
 import sys
 import threading
@@ -16,6 +17,7 @@ from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MARKER = b"NORMA_TEST_SECRET"
+SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contract", "status-response-samples")
 LOCK = threading.RLock()
 STATE = {}
 
@@ -26,6 +28,13 @@ def reset():
         log=[], approved=False, counter=0, valid_refresh=None, valid_access=set(), device_polls=0,
         config={"mode": "ok", "when_unchecked": "allow", "expires_in": 300, "delay": 50},
     )
+
+
+def status_sample(remote_url):
+    """The status answer recorded from the server (QSA-2918), byte for byte: linked for acme/demo, else not in Norma."""
+    name = "no-remote" if not remote_url else "linked" if remote_url.rstrip("/").endswith(("acme/demo", "acme/demo.git")) else "not-in-norma"
+    with open(os.path.join(SAMPLES, name + ".json"), "rb") as handle:
+        return handle.read()
 
 
 def parse_multipart(content_type, body):
@@ -96,11 +105,29 @@ class Handler(BaseHTTPRequestHandler):
         valid = self.accepts(token)
         remote_url = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("remote_url", [""])[0]
         self.record("status", token=token, remote_url=remote_url)
-        if STATE["config"].get("status_mode") == "500":
-            return self.send(500, "boom")
+        if self.status_failure():
+            return
         if not valid:
             return self.send(401, '{"detail":"unauthorized"}')
-        self.send(200, '{"account":"dev@example.com","organization":"Acme"}')
+        self.send(200, status_sample(remote_url))
+
+    def status_failure(self):
+        """Answers the failure of the config status_mode (500, 503, 429, 403html, slow) and says whether it did."""
+        mode = STATE["config"].get("status_mode")
+        if mode == "500":
+            self.send(500, "boom")
+        elif mode == "503":
+            self.send(503, '{"detail":"Norma is not available"}')
+        elif mode == "429":
+            self.send(429, '{"detail":"too many calls"}', headers={"Retry-After": "30"})
+        elif mode == "403html":
+            self.send(403, "<html><body>403 Forbidden</body></html>", "text/html")
+        elif mode == "slow":
+            time.sleep(STATE["config"].get("status_delay", 12))
+            self.send(200, status_sample(""))
+        else:
+            return False
+        return True
 
     def do_POST(self):
         body = self.read_body()

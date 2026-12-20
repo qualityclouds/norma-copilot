@@ -82,3 +82,13 @@ replay() {
     [ "$(stub_log | jq -r --arg e "$event" '[.[] | select(.kind == "hook" and .event == $e)][-1].fields[] | select(.[0] == "client") | .[1]')" = unknown ]
   done
 }
+
+@test "the stub serves the recorded status samples byte for byte, chosen by the remote_url query" {
+  local sample remote
+  for sample in 'linked https://github.com/acme/demo.git' 'not-in-norma https://github.com/acme/other.git' 'no-remote '; do
+    remote=${sample#* }
+    curl -s -G --data-urlencode "remote_url=$remote" -H "Authorization: Bearer $(stub_log | jq -r '[.[] | select(.token != null)][-1].token')" \
+      "$NORMA_API_BASE/api/v1/plugin/copilot/status" > "$BATS_TEST_TMPDIR/answer.json"
+    cmp "$BATS_TEST_TMPDIR/answer.json" "$BATS_TEST_DIRNAME/../contract/status-response-samples/${sample%% *}.json"
+  done
+}

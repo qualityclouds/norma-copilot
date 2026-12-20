@@ -40,3 +40,29 @@ setup() {
   [ "$(json_unescape '\u1+s ')" = '\u1+s ' ]
   [ "$(json_unescape 'a\u0+ob')" = 'a\u0+ob' ]
 }
+
+@test "json_get_object reads a nested object, with braces and quotes inside strings" {
+  local json='{"a":{"x":"}{","y":{"z":1}},"b":{"name":"say \"hi\" }"},"c":null}'
+  [ "$(json_get_object a "$json")" = '{"x":"}{","y":{"z":1}}' ]
+  [ "$(json_get_object b "$json")" = '{"name":"say \"hi\" }"}' ]
+  [ "$(json_get_string name "$(json_get_object b "$json")")" = 'say "hi" }' ]
+}
+
+@test "json_get_object gives nothing for null, a missing key, a string value or an object that is not closed" {
+  [ -z "$(json_get_object c '{"c":null}')" ]
+  [ -z "$(json_get_object d '{"c":{"x":1}}')" ]
+  [ -z "$(json_get_object c '{"c":"{}"}')" ]
+  [ -z "$(json_get_object c '{"c":{"x":1')" ]
+}
+
+@test "json_get_object ignores a key that is inside an escaped string" {
+  [ -z "$(json_get_object c '{"t":"{\"c\":{\"x\":1}}"}')" ]
+  [ "$(json_get_object c '{"t":"{\"c\":{\"x\":1}}","c":{"y":2}}')" = '{"y":2}' ]
+}
+
+@test "json_get_scalar reads a string, a number, and nothing for null or an object" {
+  [ "$(json_get_scalar id '{"id":"abc"}')" = abc ]
+  [ "$(json_get_scalar id '{"id": 42}')" = 42 ]
+  [ -z "$(json_get_scalar id '{"id":null}')" ]
+  [ -z "$(json_get_scalar id '{"id":{"x":1}}')" ]
+}

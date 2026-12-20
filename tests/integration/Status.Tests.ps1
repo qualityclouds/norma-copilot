@@ -1,6 +1,24 @@
 # Integration tests of the status command of norma-hook.ps1 (GET /api/v1/plugin/copilot/status).
 BeforeAll {
     . (Join-Path $PSScriptRoot 'helpers\Repo.ps1')
+
+    function Invoke-TestStatus {
+        return Invoke-NormaScript $script:Stub 'status' @{} $script:Data @{} $script:Repo
+    }
+
+    function Enter-TestLogin {
+        Set-Content -LiteralPath (Join-Path $script:Repo 'app.py') -Value 'print(2)'
+        Invoke-TestGit $script:Repo @('add', 'app.py')
+        $input = @{ sessionId = 's1'; cwd = $script:Repo; toolCallId = 'c1'; toolName = 'powershell'; toolArgs = @{ command = 'git commit -m x' } }
+        [void](Invoke-NormaScript $script:Stub 'preToolUse' $input $script:Data)
+        Invoke-StubControl $script:Stub '/_stub/approve'
+        Start-Sleep -Milliseconds 1200
+        [void](Invoke-NormaScript $script:Stub 'preToolUse' $input $script:Data)
+    }
+
+    function Get-StatusRequest {
+        return @(Get-StubLog $script:Stub | Where-Object { $_.kind -eq 'status' })
+    }
 }
 
 Describe 'norma-hook.ps1 status' -Tag 'Integration' {
@@ -15,23 +33,72 @@ Describe 'norma-hook.ps1 status' -Tag 'Integration' {
     }
 
     It 'prints the local data and makes no call without a credential' {
-        $result = Invoke-NormaScript $Stub 'status' @{} $Data
+        $result = Invoke-TestStatus
         $result.ExitCode | Should -Be 0
-        ($result.Output -join "`n") | Should -BeLike '*Norma login: not logged in*Norma server: not asked (not logged in)*'
+        $text = $result.Output -join "`
+"
+        $text | Should -BeLike '*Norma login: not logged in*'
+        $text | Should -BeLike '*Norma server: not asked: the next live check opens the Norma login*'
         (Get-StubLog $Stub).Count | Should -Be 0
     }
 
-    It 'asks the status endpoint with the token when there is a credential' {
-        Set-Content -LiteralPath (Join-Path $Repo 'app.py') -Value 'print(2)'
-        Invoke-TestGit $Repo @('add', 'app.py')
-        $input = @{ sessionId = 's1'; cwd = $Repo; toolCallId = 'c1'; toolName = 'powershell'; toolArgs = @{ command = 'git commit -m x' } }
-        [void](Invoke-NormaScript $Stub 'preToolUse' $input $Data)
-        Invoke-StubControl $Stub '/_stub/approve'
-        Start-Sleep -Milliseconds 1200
-        [void](Invoke-NormaScript $Stub 'preToolUse' $input $Data)
-        $result = Invoke-NormaScript $Stub 'status' @{} $Data
-        ($result.Output -join "`n") | Should -BeLike '*Norma login: logged in*Norma server: {"account":"dev@example.com","organization":"Acme"}*'
-        @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'status' }).Count | Should -Be 1
-        @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'status' })[0].remote_url | Should -BeLike 'https://*'  # the status command runs in the current folder, not in $Repo
+    It 'asks the status endpoint with the token and prints one line for each item' {
+        Enter-TestLogin
+        $text = (Invoke-TestStatus).Output -join "`
+"
+        $text | Should -BeLike '*Norma login: logged in*'
+        $text | Should -BeLike '*Norma account: dev@example.com*Organization: Acme*Norma knows this repository: yes (demo)*Last live check that Norma recorded: 2026-12-14T14:02:11Z*'
+        Get-StatusRequest | Should -HaveCount 1
+        (Get-StatusRequest)[0].remote_url | Should -Be 'https://github.com/acme/demo.git'
+        $text | Should -Not -BeLike ('*' + (Get-StatusRequest)[0].token + '*')
+    }
+
+    It 'says that Norma does not know a repository that is not imported, with the message of the server' {
+        Enter-TestLogin
+        Invoke-TestGit $Repo @('remote', 'set-url', 'origin', 'https://github.com/acme/other.git')
+        $text = (Invoke-TestStatus).Output -join "`
+"
+        $text | Should -BeLike '*Norma knows this repository: no. This repository is not in Norma. Ask your Norma admin to import it. Files are not checked.*'
+    }
+
+    It 'sends the remote URL-encoded and the server decodes the same text' {
+        Enter-TestLogin
+        $remote = 'https://github.com/acme/my demo.git', ('https://github.com/acme/' + [char]0xF1 + 'and' + [char]0xFA + '.git'), 'https://git.example.com/a@b/c?x=1&y=2#frag',
+        'https://dev.azure.com/org/My Project/_git/re po', 'git@ssh.dev.azure.com:v3/org/proj/repo'
+        foreach ($url in $remote) {
+            Invoke-TestGit $Repo @('remote', 'set-url', 'origin', $url)
+            [void](Invoke-TestStatus)
+            (Get-StatusRequest | Select-Object -Last 1).remote_url | Should -Be $url
+        }
+    }
+
+    It 'sends a remote with a user and a password without them, and never prints them' {
+        Enter-TestLogin
+        Invoke-TestGit $Repo @('remote', 'set-url', 'origin', 'https://user:SECRET-PAT@dev.azure.com/org/proj/_git/repo')
+        $text = (Invoke-TestStatus).Output -join "`
+"
+        $text | Should -Not -BeLike '*SECRET-PAT*'
+        (Get-StatusRequest | Select-Object -Last 1).remote_url | Should -Be 'https://dev.azure.com/org/proj/_git/repo'
+    }
+
+    It 'shows the failure of the server in one line and never prints the token' {
+        Enter-TestLogin
+        $rows = @{ '500' = 'Norma server: not available'; '503' = 'Norma server: not available'; '403html' = 'Norma server: not available'; '429' = 'Norma server: busy, try again in 30 seconds' }
+        foreach ($mode in $rows.Keys) {
+            Invoke-StubControl $Stub '/_stub/config' @{ status_mode = $mode }
+            $text = (Invoke-TestStatus).Output -join "`
+"
+            $text | Should -BeLike ('*' + $rows[$mode] + '*')
+            $text | Should -Not -BeLike '*<html>*'
+        }
+    }
+
+    It 'says not available after about 10 seconds when the server does not answer' {
+        Enter-TestLogin
+        Invoke-StubControl $Stub '/_stub/config' @{ status_mode = 'slow'; status_delay = 15 }
+        $result = Invoke-TestStatus
+        ($result.Output -join "`
+") | Should -BeLike '*Norma server: not available*'
+        $result.Seconds | Should -BeLessThan 14
     }
 }

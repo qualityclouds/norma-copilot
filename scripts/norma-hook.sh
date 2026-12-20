@@ -26,6 +26,8 @@ NORMA_ROOT=$(dirname "$NORMA_SCRIPT_DIR")
 . "$NORMA_SCRIPT_DIR/lib/device_flow.sh"
 # shellcheck source=lib/norma_api.sh
 . "$NORMA_SCRIPT_DIR/lib/norma_api.sh"
+# shellcheck source=lib/status_view.sh
+. "$NORMA_SCRIPT_DIR/lib/status_view.sh"
 # shellcheck source=lib/session_log.sh
 . "$NORMA_SCRIPT_DIR/lib/session_log.sh"
 # shellcheck source=lib/hook_events.sh

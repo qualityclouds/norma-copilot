@@ -87,26 +87,33 @@ status_token() {
 }
 
 # status_request [REMOTE_URL]: GET of the status of the plugin, with the remote of the repository when there is one.
-# Prints the HTTP code; the body goes to $NORMA_TMP/status.body.
+# Prints the HTTP code; the body goes to $NORMA_TMP/status.body and the headers to $NORMA_TMP/status.hdr.
 status_request() {
   local limit query=()
   [ -z "${1:-}" ] || query=(-G --data-urlencode "remote_url=$1")
   limit=$(seconds_left); [ "$limit" -gt 10 ] && limit=10
   [ "$limit" -gt 0 ] || { printf '000'; return 0; }
   printf 'header = "Authorization: Bearer %s"\n' "$NORMA_ACCESS" > "$NORMA_TMP/auth.status"
-  (cd "$NORMA_TMP" && curl -sS -K auth.status --connect-timeout 5 --max-time "$limit" "${query[@]}" -o status.body -w '%{http_code}' \
+  (cd "$NORMA_TMP" && curl -sS -K auth.status --connect-timeout 5 --max-time "$limit" "${query[@]}" -D status.hdr -o status.body -w '%{http_code}' \
     "$NORMA_API_BASE/api/v1/plugin/copilot/status" 2> /dev/null) || printf '000'
 }
 
-# status_server_line [REMOTE_URL]: the line about the Norma server for the status command.
-status_server_line() {
+# status_state CODE: the state of the answer for status_server_lines.
+status_state() {
+  case $1 in 200) printf ok ;; 401) printf invalid ;; 429) printf busy ;; *) printf unavailable ;; esac
+}
+
+# status_fetch [REMOTE_URL]: asks the status endpoint. Sets NORMA_STATUS_STATE (see status_server_lines),
+# NORMA_STATUS_BODY and NORMA_STATUS_RETRY (the Retry-After header). It never starts the login.
+status_fetch() {
   local code
+  NORMA_STATUS_STATE=not_logged_in; NORMA_STATUS_BODY=''; NORMA_STATUS_RETRY=''
+  [ -n "$(read_credential "$NORMA_ISSUER")" ] || return 0
   status_token
-  if [ -z "$NORMA_ACCESS" ]; then printf 'Norma server: not asked (not logged in)'; return 0; fi
+  if [ -z "$NORMA_ACCESS" ]; then NORMA_STATUS_STATE=not_renewed; return 0; fi
+  : > "$NORMA_TMP/status.body"; : > "$NORMA_TMP/status.hdr"
   code=$(status_request "${1:-}")
-  case $code in
-    200) printf 'Norma server: %s' "$(tr -d '\r\n' < "$NORMA_TMP/status.body" | head -c 300)" ;;
-    401) printf 'Norma server: the login is not valid (the next check starts the login again)' ;;
-    *) printf 'Norma server: not available' ;;
-  esac
+  NORMA_STATUS_STATE=$(status_state "$code")
+  NORMA_STATUS_BODY=$(tr -d '\r\n' < "$NORMA_TMP/status.body")
+  NORMA_STATUS_RETRY=$(grep -i '^retry-after:' "$NORMA_TMP/status.hdr" | tail -n 1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r')
 }

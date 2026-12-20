@@ -149,11 +149,19 @@ finish_check() {
   merge_answers "${NORMA_ANSWER_FILES[@]}"
 }
 
+# status_local_lines REMOTE: the lines about this machine and this folder. Nothing here asks the server.
+status_local_lines() {
+  local login='not logged in'
+  [ -z "$(read_credential "$NORMA_ISSUER")" ] || login='logged in'
+  printf 'Norma plugin version: %s\nNorma login: %s (%s)\n' "$NORMA_VERSION" "$login" "$NORMA_ISSUER"
+  if [ -n "$1" ]; then printf 'Repository of this folder: %s\n' "$1"; else printf 'Repository of this folder: none. %s\n' "$NORMA_NO_REMOTE_TEXT"; fi
+  printf 'When Norma cannot check: %s\n' "$(read_when_unchecked)"
+}
+
 handle_status() {
-  local server login remote=none url=''
-  if repository "$NORMA_CWD" && [ -n "$NORMA_REMOTE" ]; then remote=$NORMA_REMOTE; url=$NORMA_REMOTE; fi
-  server=$(status_server_line "$url")
-  login='not logged in'; [ -z "$(read_credential "$NORMA_ISSUER")" ] || login='logged in'
-  printf 'Norma plugin version: %s\nNorma login: %s (%s)\nRepository remote: %s\nWhen Norma cannot check: %s\n%s\n' \
-    "$NORMA_VERSION" "$login" "$NORMA_ISSUER" "$remote" "$(read_when_unchecked)" "$server"
+  local url=''
+  if repository "$NORMA_CWD" && [ -n "$NORMA_REMOTE" ]; then url=$NORMA_REMOTE; fi
+  status_fetch "$url"
+  status_local_lines "$url"
+  status_server_lines "$NORMA_STATUS_STATE" "$NORMA_STATUS_BODY" "$NORMA_STATUS_RETRY"
 }

@@ -1,0 +1,1 @@
+{"account":{"user_id":"user-0001","username":"dev@example.com"},"organisation":{"id":"org-0001","name":"Acme"},"repository":{"status":"no_remote","id":null,"name":null,"url":null,"message":"Norma checks only git repositories with a remote. Files are not checked."},"last_live_check":null}
