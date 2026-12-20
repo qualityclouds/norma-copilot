@@ -118,3 +118,17 @@ jq_root() {
   done < <(git ls-files '*.json')
   [ "$count" -ge 10 ]
 }
+
+@test "docs/managed-deployment.md covers the managed install and its settings" {
+  doc="$ROOT/docs/managed-deployment.md"
+  for text in 'msiexec /i' 'msiexec /x' 'C:\ProgramData\GitHub\Copilot\policy.d\norma.json' '/etc/github-copilot/policy.d/norma.json' \
+    'strictKnownMarketplaces' 'disableAllHooks' 'ChatEnabledPlugins' 'vscode.temporaryAllowLocalHarness' '`false`' 'Intune' 'AllSigned' 'AppLocker' \
+    'uninstall.sh'; do
+    grep -qF -- "$text" "$doc" || { echo "the doc does not mention: $text"; return 1; }
+  done
+}
+
+@test "every setting name of the doc is a line that check-policy-names.sh reads" {
+  [ "$(grep -c '^- Name: `' "$ROOT/docs/managed-deployment.md")" -eq 4 ]
+  grep -q 'managed-deployment.md' "$ROOT/tests/e2e/vscode/check-policy-names.sh"
+}

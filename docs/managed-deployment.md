@@ -1,0 +1,57 @@
+# Managed deployment of Norma for GitHub Copilot
+
+This page is for the administrator who installs Norma on many machines. The managed install puts the hooks in a
+folder that only an administrator can write. A developer cannot switch them off by changing the plugin or the
+repository.
+
+## What the installer puts on the machine
+
+| System | Runtime (read-only for users) | Policy hook file (read by Copilot) |
+| --- | --- | --- |
+| Windows (MSI) | `C:\ProgramData\Norma\copilot` | `C:\ProgramData\GitHub\Copilot\policy.d\norma.json` |
+| macOS (PKG) | `/Library/Application Support/Norma/copilot` | `/etc/github-copilot/policy.d/norma.json` |
+
+The policy file runs the hooks of the runtime folder. When a trusted policy file runs the hooks, the plugin copy
+stands down, so each event is checked once. Folders that exist before the install and that users can write are
+refused: the install fails.
+
+## Install and uninstall
+
+Windows, as an administrator:
+
+    msiexec /i norma-copilot-vX.Y.Z.msi /qn
+    msiexec /x norma-copilot-vX.Y.Z.msi /qn
+
+macOS:
+
+    sudo installer -pkg norma-copilot-vX.Y.Z.pkg -target /
+    sudo "/Library/Application Support/Norma/copilot/uninstall.sh"
+
+Intune: deploy the MSI as a Windows line-of-business app (MSI) or a Win32 app with the commands above. Deploy the PKG
+as a macOS line-of-business app (PKG). Intune installs as SYSTEM, which the MSI expects.
+
+## Settings that an administrator sets
+
+The names below are checked against an installed VS Code with `tests/e2e/vscode/check-policy-names.sh`. The names
+were not confirmed against the Copilot and VS Code documentation when this page was written: run the check on the VS
+Code version of your machines before you rely on a name.
+
+- Name: `strictKnownMarketplaces` - Copilot managed settings. Allows only the listed marketplaces, so a developer cannot add another source of plugins.
+- Name: `disableAllHooks` - Copilot managed settings. Leave it unset. With it set to true Copilot runs no hook at all, including the policy file, and Norma is off.
+- Name: `ChatEnabledPlugins` - VS Code policy. Controls which plugins the chat may use.
+- Name: `vscode.temporaryAllowLocalHarness` - set it to `false` so VS Code does not run a local harness outside the policy.
+
+## PowerShell policy and the certificate
+
+The Windows hook commands start `powershell.exe` with `-ExecutionPolicy Bypass` for the Norma script only. If the
+machine enforces AllSigned or an AppLocker rule, the wrapper prints "Norma: the PowerShell policy of this machine
+blocks the Norma hooks. Code is not checked." and the commit goes on. That is a visible failure, not a bypass.
+
+The way to run the hooks on such a machine is to sign the scripts and trust the publisher. Build the MSI with a
+`.cer` file (`Build-Msi.ps1 -PublisherCertificate file.cer`): the MSI then installs the certificate in the
+TrustedPublisher store of the machine. The `.cer` is the AllSigned or AppLocker way to allow signed Norma scripts; it
+does not turn the policy off.
+
+## Check an installed machine
+
+Run `norma-status` in Copilot: it reports "Managed policy hooks: active" with the version and the install folder.
