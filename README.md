@@ -69,7 +69,7 @@ The hooks never send:
 
 Norma processes the content in memory and does not store it.
 
-The plugin keeps the credential in the user scope of DPAPI on Windows, in the Keychain on macOS, and in a file with mode 600 on Linux. The plugin talks only to these hosts: `api.qualityclouds.ai` and `account.qualityclouds.com`.
+The plugin keeps the credential in the user scope of DPAPI on Windows, in the Keychain on macOS, and in a file with mode 600 on Linux. The plugin talks only to these hosts: `api.qualityclouds.ai` and `account.qualityclouds.com`. This is also true for sandboxed sessions: a sandbox must allow these two hosts, and the plugin needs no other.
 
 ## When Norma cannot check
 
