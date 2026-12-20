@@ -7,4 +7,6 @@ for path in /etc/github-copilot /etc/github-copilot/policy.d /etc/github-copilot
     exit 1
   fi
 done
+# A clean upgrade: an earlier runtime goes first, so a file that the new version no longer has does not stay behind.
+rm -rf "/Library/Application Support/Norma/copilot"
 exit 0

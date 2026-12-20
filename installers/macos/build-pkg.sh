@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the PKG of the managed install on macOS. Usage: build-pkg.sh VERSION OUT_PKG [SIGNING_IDENTITY]
-# With a signing identity (a Developer ID Installer certificate) the package is signed with productsign.
+# pkgbuild makes the component package, productbuild wraps it in the product archive that MDM tools and the installer accept.
+# With a signing identity (a Developer ID Installer certificate) productbuild signs the product archive.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,10 +13,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 bash "$HERE/stage-payload.sh" "$WORK/payload"
 pkgbuild --root "$WORK/payload" --scripts "$HERE/scripts" --identifier com.qualityclouds.norma.copilot \
-  --version "$VERSION" --install-location / --ownership recommended "$WORK/unsigned.pkg"
-if [ -n "$IDENTITY" ]; then
-  productsign --sign "$IDENTITY" "$WORK/unsigned.pkg" "$OUT_PKG"
-else
-  cp "$WORK/unsigned.pkg" "$OUT_PKG"
-fi
+  --version "$VERSION" --install-location / --ownership recommended "$WORK/component.pkg"
+SIGN=()
+if [ -n "$IDENTITY" ]; then SIGN=(--sign "$IDENTITY"); fi
+productbuild --package "$WORK/component.pkg" --version "$VERSION" ${SIGN[@]+"${SIGN[@]}"} "$OUT_PKG"
 echo "built $OUT_PKG"
