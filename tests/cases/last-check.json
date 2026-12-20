@@ -64,6 +64,18 @@
       "line": "Last live check on this machine: none yet"
     },
     {
+      "name": "an empty file",
+      "raw": "",
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: none yet"
+    },
+    {
+      "name": "a broken file with no time",
+      "raw": "not a last check file\n{\"decision\":\"refused\"}\nevent=preToolUse\ndecision=refused\n",
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: none yet"
+    },
+    {
       "name": "before commit refused",
       "file": {
         "time": "2026-12-14T14:02:11Z",

@@ -51,6 +51,10 @@ Describe 'LastCheck.ps1' {
                 [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $path))
                 $text = "time=$(Get-TestTime $case.file.time)`nevent=$($case.file.event)`ndecision=$($case.file.decision)`nmessage=$($case.file.message)`n"
                 [System.IO.File]::WriteAllText($path, $text, $NormaUtf8)
+            } elseif ($case.PSObject.Properties['raw']) {
+                $path = Get-NormaLastCheckPath $Api $case.remote
+                [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+                [System.IO.File]::WriteAllText($path, [string]$case.raw, $NormaUtf8)
             }
             Get-NormaLastCheckLine $Api $case.remote | Should -BeExactly $case.line -Because $case.name
         }

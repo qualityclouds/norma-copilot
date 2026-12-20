@@ -37,6 +37,10 @@ setup() {
       file=$(last_check_path "$NORMA_API_BASE" "$(jq -r .remote <<< "$row")")
       mkdir -p "$(dirname "$file")"
       jq -r '.file | "time=\(.time)\nevent=\(.event)\ndecision=\(.decision)\nmessage=\(.message)"' <<< "$row" > "$file"
+    elif [ "$(jq -c .raw <<< "$row")" != null ]; then
+      file=$(last_check_path "$NORMA_API_BASE" "$(jq -r .remote <<< "$row")")
+      mkdir -p "$(dirname "$file")"
+      jq -j .raw <<< "$row" > "$file"
     fi
     [ "$(last_check_line "$(jq -r .remote <<< "$row")")" = "$(jq -r .line <<< "$row")" ] || { echo "case: $(jq -r .name <<< "$row")"; return 1; }
   done < <(jq -c '.show[]' "$ROOT/tests/cases/last-check.json")
