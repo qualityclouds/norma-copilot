@@ -181,3 +181,30 @@ teardown() {
   [ "$status" -ne 0 ]
   [ -z "$output" ]
 }
+
+@test "the policy copy applies the refuse choice that the plugin copy stored" {
+  . "$ROOT/scripts/lib/output.sh"
+  . "$ROOT/scripts/lib/turn_state.sh"
+  . "$ROOT/scripts/lib/credential_store.sh"
+  XDG_CONFIG_HOME=$DIR/config
+  NORMA_EVENT=preToolUse
+  NORMA_COPY=''
+  save_when_unchecked refuse
+  NORMA_COPY=policy
+  run unchecked_answer "Norma could not check this commit."
+  [[ $output == *'"permissionDecision":"deny"'* ]]
+  [[ $output == *'Your organization requires a live check before each commit.'* ]]
+}
+
+@test "the policy copy lets the commit go on when the plugin copy stored allow" {
+  . "$ROOT/scripts/lib/output.sh"
+  . "$ROOT/scripts/lib/turn_state.sh"
+  . "$ROOT/scripts/lib/credential_store.sh"
+  XDG_CONFIG_HOME=$DIR/config
+  NORMA_EVENT=preToolUse
+  NORMA_COPY=''
+  save_when_unchecked allow
+  NORMA_COPY=policy
+  run unchecked_answer "Norma could not check this commit."
+  [[ $output != *permissionDecision* ]]
+}
