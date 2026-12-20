@@ -30,12 +30,22 @@ macOS:
 Intune: deploy the MSI as a Windows line-of-business app (MSI) or a Win32 app with the commands above. Intune installs
 as SYSTEM, which the MSI expects.
 
-The PKG from the release is not signed. Intune accepts a PKG as a macOS line-of-business app only when a Developer ID
-Installer certificate signed it, so do not upload this file as a line-of-business app. Deploy it in one of these ways:
+The PKG from the release is not signed. In Intune, add it as a macOS app of the PKG type (the app type that takes a
+package without a Developer ID Installer signature), not as a line-of-business app, which refuses an unsigned package.
+Jamf or another MDM that installs a package as root works too.
 
-- Intune: upload a macOS shell script that downloads the PKG from your own storage and runs `installer -pkg norma-copilot.pkg -target /` as root. Intune runs such scripts as root, and `installer` does not need a signature.
-- Jamf or another MDM that installs an unsigned package as root.
-- Sign it yourself: run `bash installers/macos/build-pkg.sh X.Y.Z out.pkg "Developer ID Installer: Your Company (TEAMID)"`, then notarize the result. The signed file can go in as a line-of-business app.
+To sign it yourself, run `bash installers/macos/build-pkg.sh X.Y.Z out.pkg "Developer ID Installer: Your Company (TEAMID)"`
+and notarize the result.
+
+## Why the install is still needed, and the login of each user
+
+A user can turn off the hooks of a plugin with `disableAllHooks`, but not the hooks of a policy file. The managed
+install puts Norma in the policy file, so the check stays on when a user sets `disableAllHooks` in a user or
+repository settings file. The plugin alone is not enough for a managed machine.
+
+Each user logs in to Norma once, in the browser, the first time Copilot runs a hook. The login data is per user and
+stays in the profile of the user after the uninstall: the MSI and the PKG remove the runtime and the policy file, not
+the login of any user.
 
 ## Settings that an administrator sets
 
@@ -44,9 +54,19 @@ were not confirmed against the Copilot and VS Code documentation when this page 
 Code version of your machines before you rely on a name.
 
 - Name: `strictKnownMarketplaces` - Copilot managed settings. Allows only the listed marketplaces, so a developer cannot add another source of plugins. The list must include `awesome-copilot`.
-- Name: `disableAllHooks` - Copilot managed settings. Leave it unset. With it set to true Copilot runs no hook at all, including the policy file, and Norma is off.
+- Name: `disableAllHooks` - Copilot setting of a user. A user can set it to turn off the hooks of a plugin, but not the hooks of a policy file, which the managed install provides.
 - Name: `ChatEnabledPlugins` - VS Code policy. Controls which plugins the chat may use.
 - Name: `vscode.temporaryAllowLocalHarness` - set it to `false` so VS Code does not run a local harness outside the policy.
+
+## Deploy the settings
+
+The VS Code policies (`ChatEnabledPlugins`, `vscode.temporaryAllowLocalHarness`) go where VS Code reads its policy:
+
+| System | Where |
+| --- | --- |
+| Windows | Registry `HKLM\SOFTWARE\Policies\Microsoft\VSCode`, written by Group Policy with the VS Code ADMX template or by Intune |
+| macOS | A configuration profile (MDM) with the VS Code policy keys |
+| Linux | The file `/etc/vscode/policy.json` |
 
 To turn the Norma plugin on for every developer, add this block to the Copilot managed settings. The plugin comes from the `awesome-copilot` marketplace, so `strictKnownMarketplaces` must list `awesome-copilot`. Without it Copilot refuses the marketplace and the plugin does not load.
 

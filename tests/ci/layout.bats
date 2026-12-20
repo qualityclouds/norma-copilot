@@ -132,3 +132,23 @@ jq_root() {
   [ "$(grep -c '^- Name: `' "$ROOT/docs/managed-deployment.md")" -eq 4 ]
   grep -q 'managed-deployment.md' "$ROOT/tests/e2e/vscode/check-policy-names.sh"
 }
+
+@test "the doc gives the exact enabledPlugins block that turns the plugin on" {
+  grep -qxF '    { "enabledPlugins": { "norma@awesome-copilot": true } }' "$ROOT/docs/managed-deployment.md"
+}
+
+@test "the doc says where each system reads the VS Code policy and that a user cannot turn off a policy hook" {
+  doc="$ROOT/docs/managed-deployment.md"
+  for text in 'HKLM\SOFTWARE\Policies\Microsoft\VSCode' 'ADMX' 'configuration profile' '/etc/vscode/policy.json' 'macOS app of the PKG type' \
+    'not the hooks of a policy file' 'stays in the profile of the user after the uninstall'; do
+    grep -qF -- "$text" "$doc" || { echo "the doc does not mention: $text"; return 1; }
+  done
+}
+
+@test "check-policy-names.sh downloads a fresh VS Code and does not read an installed one" {
+  script="$ROOT/tests/e2e/vscode/check-policy-names.sh"
+  grep -q 'update.code.visualstudio.com/latest/win32-x64-archive/stable' "$script"
+  grep -q 'mktemp -d' "$script"
+  ! grep -q 'command -v code' "$script"
+  ! grep -q 'no VS Code found, nothing to check' "$script"
+}
