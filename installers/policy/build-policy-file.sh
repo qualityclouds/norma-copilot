@@ -5,7 +5,7 @@
 # Each command of the plugin is changed to run the installed copy with the extra argument "policy":
 #   bash       /bin/bash "/Library/Application Support/Norma/copilot/scripts/norma-hook.sh" <event> policy
 #   powershell C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe ... 'C:\ProgramData\Norma\copilot\scripts\norma-hook.ps1' <event> policy
-# Each text is replaced exactly once; the build fails when it is missing or appears twice. jq runs in binary mode, so that Windows
+# Each text is replaced exactly once; the build fails when it is missing or appears twice. jq runs in binary mode (-b; the long name --binary exists only in the Windows build), so that Windows
 # never adds a carriage return (0x0D) to the file.
 set -euo pipefail
 
@@ -28,7 +28,7 @@ INSTALLED_BASH='/bin/bash "/Library/Application Support/Norma/copilot/scripts/no
 PLUGIN_PS_EXE='powershell -NoProfile'
 INSTALLED_PS_EXE='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile'
 
-jq --binary --arg drop "$DROP" \
+jq -b --arg drop "$DROP" \
   --arg psToken "$PLUGIN_PS_TOKEN" --arg bashToken "$PLUGIN_BASH_TOKEN" \
   --arg psInstalled "$INSTALLED_PS" --arg bashInstalled "$INSTALLED_BASH" \
   --arg psExe "$PLUGIN_PS_EXE" --arg psExeInstalled "$INSTALLED_PS_EXE" '
