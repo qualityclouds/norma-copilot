@@ -2,6 +2,8 @@
 #   preToolUse for a command that is not a commit: at most 1.0 s (median of 5 runs)
 #   userPromptSubmitted in a repository with 10000 files: at most 2 s (median of 3 runs)
 #   agentStop with 20 changed files (the local work, the stub answers at once): at most 3 s (the first run)
+#   managed install (QSA-2927): the stand-down path of the plugin copy, with a 1.5 MB input too, and the non-commit
+#   preToolUse take at most 50 ms more than the QSA-2921 hook (median of 10 runs, same machine, same input)
 BeforeAll {
     . (Join-Path $PSScriptRoot 'helpers\Repo.ps1')
 
@@ -22,6 +24,26 @@ BeforeAll {
         [void](Invoke-NormaScript $Stub 'preToolUse' $payload $Data)
         Invoke-TestGit $Repo @('reset', '-q')
         Remove-Item -LiteralPath (Join-Path $Repo 'login.py') -Force
+    }
+
+    # The scripts of the QSA-2921 commit, the baseline of the managed install. $null when the history has no such commit.
+    function New-BaselineCopy {
+        $ref = if ($env:NORMA_BASELINE_REF) { $env:NORMA_BASELINE_REF } else { 'cb2dda6' }
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+        & git -C $root cat-file -e ($ref + '^{commit}') 2> $null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-baseline-' + [guid]::NewGuid().ToString('N'))
+        [void][System.IO.Directory]::CreateDirectory($folder)
+        $archive = Join-Path $folder 'baseline.zip'
+        & git -C $root archive --format=zip -o $archive $ref scripts plugin.json config
+        Expand-Archive -LiteralPath $archive -DestinationPath $folder -Force
+        return $folder
+    }
+
+    function Get-MedianSecondsOf {
+        param($Stub, $InputObject, [string]$Data, [int]$Runs, [string]$ScriptRoot)
+        $times = @(1..$Runs | ForEach-Object { (Invoke-NormaScript $Stub 'preToolUse' $InputObject $Data @{} $ScriptRoot).Seconds } | Sort-Object)
+        return $times[[int][math]::Floor(($Runs - 1) / 2)]
     }
 
     function New-FakeGit {
@@ -114,5 +136,57 @@ Describe 'the time limits of the PowerShell hook' -Tag 'Performance' {
         $result.ExitCode | Should -Be 0
         $result.Seconds | Should -BeLessThan 55
         $result.Output[-1] | Should -BeExactly '{}'
+    }
+}
+
+Describe 'the time of the plugin copy against the QSA-2921 baseline' -Tag 'Performance', 'RequiresAdmin' {
+    BeforeAll {
+        $script:PolicyFolder = 'C:\ProgramData\GitHub\Copilot\policy.d'
+        $script:PolicyFile = Join-Path $PolicyFolder 'norma.json'
+        $script:KeepGitHub = Test-Path 'C:\ProgramData\GitHub'
+        $script:KeepNorma = Test-Path 'C:\ProgramData\Norma'
+        $script:Baseline = New-BaselineCopy
+        $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    }
+
+    BeforeEach {
+        $script:Stub = Start-TestStub
+        $script:Data = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-data-' + [guid]::NewGuid().ToString('N'))
+        $script:Repo = New-TestRepo
+    }
+
+    AfterEach {
+        Stop-TestStub $script:Stub
+        Remove-Item -LiteralPath $PolicyFile -Force -ErrorAction SilentlyContinue
+        if (-not $KeepGitHub) { Remove-Item -LiteralPath 'C:\ProgramData\GitHub' -Recurse -Force -ErrorAction SilentlyContinue }
+        if (-not $KeepNorma) { Remove-Item -LiteralPath 'C:\ProgramData\Norma' -Recurse -Force -ErrorAction SilentlyContinue }
+        Remove-Item -LiteralPath $script:Repo -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    AfterAll {
+        if ($Baseline) { Remove-Item -LiteralPath $Baseline -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'a non-commit preToolUse takes at most 50 ms more than the QSA-2921 hook' {
+        if (-not $Baseline) { Set-ItResult -Skipped -Because 'the history has no QSA-2921 commit'; return }
+        $payload = @{ sessionId = 's1'; cwd = $Repo; toolCallId = 'call-1'; toolName = 'powershell'; toolArgs = @{ command = 'Get-ChildItem' } }
+        $before = Get-MedianSecondsOf $Stub $payload $Data 10 $Baseline
+        $after = Get-MedianSecondsOf $Stub $payload $Data 10 $Root
+        Write-Host ('baseline: {0:N3} s, now: {1:N3} s' -f $before, $after)
+        $after | Should -BeLessOrEqual ($before + 0.05)
+    }
+
+    It 'the stand-down path takes at most 50 ms more than the QSA-2921 hook, also with an input above 1 MB' {
+        if (-not $Baseline) { Set-ItResult -Skipped -Because 'the history has no QSA-2921 commit'; return }
+        $large = @{ sessionId = 's1'; cwd = $Repo; toolCallId = 'call-1'; toolName = 'powershell'; toolArgs = @{ command = ('echo ' + ('a' * 1500000)) } }
+        $before = Get-MedianSecondsOf $Stub $large $Data 10 $Baseline
+        foreach ($folder in @('C:\ProgramData\GitHub', 'C:\ProgramData\GitHub\Copilot', $PolicyFolder, 'C:\ProgramData\Norma', 'C:\ProgramData\Norma\copilot', 'C:\ProgramData\Norma\copilot\scripts')) {
+            [void][System.IO.Directory]::CreateDirectory($folder)
+            & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        }
+        [System.IO.File]::WriteAllText($PolicyFile, '{"version":1}', (New-Object System.Text.UTF8Encoding($false)))
+        $after = Get-MedianSecondsOf $Stub $large $Data 10 $Root
+        Write-Host ('baseline: {0:N3} s, stand-down: {1:N3} s' -f $before, $after)
+        $after | Should -BeLessOrEqual ($before + 0.05)
     }
 }

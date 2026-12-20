@@ -1,0 +1,10 @@
+#!/bin/bash
+# The policy file only counts when root owns it and its folders and no group or world may write. Set it again here, so a
+# package that was built or unpacked with other ownership still ends with the safe state.
+set -e
+for path in /etc/github-copilot /etc/github-copilot/policy.d "/Library/Application Support/Norma" "/Library/Application Support/Norma/copilot"; do
+  chown -R root:wheel "$path"
+  chmod -R go-w "$path"
+done
+chmod 644 /etc/github-copilot/policy.d/norma.json
+exit 0

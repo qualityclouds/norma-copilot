@@ -3,3 +3,7 @@
 *.psd1 text eol=crlf
 *.psm1 text eol=crlf
 *.multipart -text
+*.wxs text eol=lf
+installers/**/*.sh text eol=lf
+installers/macos/scripts/* text eol=lf
+tests/e2e/managed/*.sh text eol=lf

@@ -8,11 +8,17 @@ function Initialize-NormaHttp {
     $script:NormaHttpReady = $true
 }
 
+# The policy copy reads only the config file of its own folder: an environment variable must not move the managed checks.
 function Get-NormaConfig {
-    $config = ConvertFrom-Json ([System.IO.File]::ReadAllText((Join-Path $script:NormaRoot 'config\norma.json')))
-    $plugin = ConvertFrom-Json ([System.IO.File]::ReadAllText((Join-Path $script:NormaRoot 'plugin.json')))
-    $apiBase = if ($env:NORMA_API_BASE) { $env:NORMA_API_BASE } else { $config.api_base }
-    $issuer = if ($env:NORMA_ISSUER) { $env:NORMA_ISSUER } else { $config.issuer }
+    return (Read-NormaConfig $script:NormaRoot ($script:NormaCopy -ne 'policy'))
+}
+
+function Read-NormaConfig {
+    param([string]$Root, [bool]$UseEnvironment)
+    $config = ConvertFrom-Json ([System.IO.File]::ReadAllText((Join-Path $Root 'config\norma.json')))
+    $plugin = ConvertFrom-Json ([System.IO.File]::ReadAllText((Join-Path $Root 'plugin.json')))
+    $apiBase = if ($UseEnvironment -and $env:NORMA_API_BASE) { $env:NORMA_API_BASE } else { $config.api_base }
+    $issuer = if ($UseEnvironment -and $env:NORMA_ISSUER) { $env:NORMA_ISSUER } else { $config.issuer }
     return @{ ApiBase = $apiBase.TrimEnd('/'); Issuer = $issuer.TrimEnd('/'); ClientId = $config.client_id; Version = $plugin.version }
 }
 

@@ -6,6 +6,9 @@ setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # shellcheck source=../../scripts/lib/hook_events.sh
   . "$ROOT/scripts/lib/hook_events.sh"
+  # shellcheck source=../../scripts/lib/managed_policy.sh
+  . "$ROOT/scripts/lib/managed_policy.sh"
+  trusted_policy_file() { return 1; }
   NORMA_VERSION=1.2.3 NORMA_ISSUER=https://id.example.test/realms/t NORMA_CWD=/work/demo NORMA_REMOTE=''
   CREDENTIAL=''
   read_credential() { printf '%s' "$CREDENTIAL"; }

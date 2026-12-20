@@ -1,0 +1,12 @@
+#!/bin/bash
+# Refuses to install over a link: a link at one of these paths could send the policy file to a folder that someone else controls.
+for path in /etc/github-copilot /etc/github-copilot/policy.d /etc/github-copilot/policy.d/norma.json \
+  "/Library/Application Support/Norma" "/Library/Application Support/Norma/copilot"; do
+  if [ -L "$path" ]; then
+    echo "Norma install: $path is a link; remove it and install again" >&2
+    exit 1
+  fi
+done
+# A clean upgrade: an earlier runtime goes first, so a file that the new version no longer has does not stay behind.
+rm -rf "/Library/Application Support/Norma/copilot"
+exit 0

@@ -2,14 +2,16 @@
 # HTTP to Norma with curl: one request for each batch, one after the other.
 # The token is in a private curl config file (-K), never on the command line.
 
+# read_config [ROOT [ignore_env]]: the policy copy (and a call with ignore_env) reads only the config file of its folder.
 read_config() {
-  local api issuer
-  api=$(json_get_string api_base "$(cat "$NORMA_ROOT/config/norma.json")")
-  issuer=$(json_get_string issuer "$(cat "$NORMA_ROOT/config/norma.json")")
+  local root=${1:-$NORMA_ROOT} api issuer
+  api=$(json_get_string api_base "$(cat "$root/config/norma.json")")
+  issuer=$(json_get_string issuer "$(cat "$root/config/norma.json")")
+  if [ "${NORMA_COPY:-}" = policy ] || [ -n "${2:-}" ]; then NORMA_API_BASE=$api; NORMA_ISSUER=$issuer; fi
   NORMA_API_BASE=${NORMA_API_BASE:-$api}; NORMA_API_BASE=${NORMA_API_BASE%/}
   NORMA_ISSUER=${NORMA_ISSUER:-$issuer}; NORMA_ISSUER=${NORMA_ISSUER%/}
-  NORMA_CLIENT_ID=$(json_get_string client_id "$(cat "$NORMA_ROOT/config/norma.json")")
-  NORMA_VERSION=$(json_get_string version "$(cat "$NORMA_ROOT/plugin.json")")
+  NORMA_CLIENT_ID=$(json_get_string client_id "$(cat "$root/config/norma.json")")
+  NORMA_VERSION=$(json_get_string version "$(cat "$root/plugin.json")")
 }
 
 # common_fields: one --form-string argument for each text field, one per line.

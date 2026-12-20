@@ -1,0 +1,9 @@
+# Override of docker-compose.test.yml of the QSA-2918 stack (qai-orchestrator, branch with the plugin API) for the local
+# E2E of the plugin against the real server (QSA-2927). Use it only through run-local-server-e2e.sh, which sets the
+# project name qsa-2927-server, the image tag qsa-2927 and a free host port, and removes the volumes at the end.
+# The server trusts the fixed test key for the plugin token, so the E2E does not need the signing keys of a realm.
+services:
+  orchestrator-e2e-api-test:
+    image: qai-orchestrator-test:qsa-2927
+    environment:
+      - FAKE_PLUGIN_TOKEN_KEY=true

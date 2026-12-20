@@ -51,14 +51,16 @@ function Resolve-NormaResult {
 
 function Invoke-NormaStatus {
     param($Context)
+    $resolved = Resolve-NormaStatusConfig $Context.Config
+    $config = $resolved.Config
     $remote = Get-NormaRepository $Context.Cwd
     $remoteUrl = $(if ($remote -and $remote.RemoteUrl) { $remote.RemoteUrl } else { '' })
-    $server = Get-NormaServerLine -Config $Context.Config -RemoteUrl $remoteUrl
-    $credential = Read-NormaCredential $Context.Config.Issuer
+    $server = Get-NormaServerLine -Config $config -RemoteUrl $remoteUrl
+    $credential = Read-NormaCredential $config.Issuer
     $login = if ($credential) { 'logged in' } else { 'not logged in' }
-    return @(
-        ('Norma plugin version: ' + $Context.Config.Version),
-        ('Norma login: ' + $login + ' (' + $Context.Config.Issuer + ')'),
+    return (Get-NormaManagedStatusLine $resolved) + @(
+        ('Norma plugin version: ' + $config.Version),
+        ('Norma login: ' + $login + ' (' + $config.Issuer + ')'),
         ('Repository remote: ' + $(if ($remote -and $remote.RemoteUrl) { $remote.RemoteUrl } else { 'none' })),
         ('When Norma cannot check: ' + (Read-NormaWhenUnchecked)),
         $server
