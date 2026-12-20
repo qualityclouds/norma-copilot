@@ -24,6 +24,10 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Norma for GitHub Copilot is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- Copilot reads the policy file only under C:\ProgramData, so an install on a machine that moves ProgramData is refused. -->
+    <Launch Condition="Installed OR CommonAppDataFolder ~= &quot;C:\ProgramData\&quot;"
+            Message="Norma for GitHub Copilot needs ProgramData to be C:\ProgramData, the only folder where Copilot reads its policy file." />
+
     <StandardDirectory Id="CommonAppDataFolder">
       <Directory Id="NormaFolder" Name="Norma">
         <Directory Id="INSTALLFOLDER" Name="copilot" />
@@ -71,9 +75,11 @@
     </ComponentGroup>
 
     <?ifdef PublisherCertificate ?>
-    <!-- Variant for AllSigned machines: the Quality Clouds certificate goes to the TrustedPublisher store. -->
+    <!-- Variant for AllSigned machines: with INSTALL_TRUSTED_PUBLISHER=1 the Quality Clouds certificate goes to the TrustedPublisher store.
+         The property is public and secure (it can be set from the command line of a SYSTEM install) and is off by default. -->
+    <Property Id="INSTALL_TRUSTED_PUBLISHER" Secure="yes" />
     <ComponentGroup Id="PublisherTrust">
-      <Component Id="TrustedPublisherCertificate" Directory="INSTALLFOLDER">
+      <Component Id="TrustedPublisherCertificate" Directory="INSTALLFOLDER" Condition="INSTALL_TRUSTED_PUBLISHER = &quot;1&quot;">
         <File Id="PublisherCer" Name="quality-clouds.cer" Source="$(PublisherCertificate)" KeyPath="yes" />
         <iis:Certificate Id="QualityCloudsPublisher" Name="Quality Clouds" StoreLocation="localMachine"
                          StoreName="trustedPublisher" Request="no" Overwrite="yes" CertificatePath="[#PublisherCer]" />

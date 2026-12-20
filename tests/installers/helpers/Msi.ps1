@@ -65,8 +65,8 @@ function Invoke-AsSystem {
 }
 
 function Install-NormaMsi {
-    param([string]$Msi, [string]$Log)
-    return (Invoke-AsSystem "msiexec.exe /i `"$Msi`" /qn /l*v `"$Log`"")
+    param([string]$Msi, [string]$Log, [string]$Properties = '')
+    return (Invoke-AsSystem "msiexec.exe /i `"$Msi`" /qn /l*v `"$Log`" $Properties")
 }
 
 function Uninstall-NormaMsi {

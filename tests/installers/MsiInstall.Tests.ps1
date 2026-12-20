@@ -151,9 +151,21 @@ Describe 'the MSI variant that trusts the Quality Clouds certificate' -Tag 'Requ
         if ($script:VariantMsi) { Remove-Item -LiteralPath (Split-Path $script:VariantMsi -Parent) -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
-    It 'puts the certificate in the TrustedPublisher store of the machine (AC3)' {
-        Install-NormaMsi $VariantMsi (Join-Path $Work 'v.log') | Should -Be 0
+    It 'puts the certificate in the TrustedPublisher store of the machine with INSTALL_TRUSTED_PUBLISHER=1 (AC3)' {
+        Install-NormaMsi $VariantMsi (Join-Path $Work 'v.log') 'INSTALL_TRUSTED_PUBLISHER=1' | Should -Be 0
         Test-Path -LiteralPath "Cert:\LocalMachine\TrustedPublisher\$Thumbprint" | Should -BeTrue
         Test-NormaTrustedPolicyFile $PolicyFile | Should -BeTrue
+    }
+
+    It 'leaves the certificate out of the store without the property' {
+        Install-NormaMsi $VariantMsi (Join-Path $Work 'n.log') | Should -Be 0
+        Test-Path -LiteralPath "Cert:\LocalMachine\TrustedPublisher\$Thumbprint" | Should -BeFalse
+        Test-NormaTrustedPolicyFile $PolicyFile | Should -BeTrue
+    }
+
+    It 'removes the certificate from the store after the uninstall' {
+        Install-NormaMsi $VariantMsi (Join-Path $Work 'v.log') 'INSTALL_TRUSTED_PUBLISHER=1' | Should -Be 0
+        Uninstall-NormaMsi $VariantMsi (Join-Path $Work 'u.log') | Should -Be 0
+        Test-Path -LiteralPath "Cert:\LocalMachine\TrustedPublisher\$Thumbprint" | Should -BeFalse
     }
 }

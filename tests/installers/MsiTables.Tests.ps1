@@ -81,6 +81,13 @@ Describe 'the MSI of the managed install' -Skip:(-not $script:HasWix) {
         }
     }
 
+    It 'has the LaunchCondition row that needs ProgramData to be C:\ProgramData' {
+        $rows = @(Get-MsiRow $Msi 'SELECT Condition, Description FROM LaunchCondition' | Where-Object { $_[0] -like '*CommonAppDataFolder*' })
+        $rows.Count | Should -Be 1
+        $rows[0][0] | Should -BeExactly 'Installed OR CommonAppDataFolder ~= "C:\ProgramData\"'
+        $rows[0][1] | Should -BeLike '*C:\ProgramData*'
+    }
+
     It 'has no certificate in the default package' {
         Test-MsiTableExists $Msi 'Wix4Certificate' | Should -BeFalse
     }
@@ -105,6 +112,16 @@ Describe 'the MSI variant for AllSigned machines' -Skip:(-not $script:HasWix) {
         $rows.Count | Should -Be 1
         $rows[0][3] | Should -Be '2'
         $rows[0][4] | Should -Be 'TrustedPublisher'
+    }
+
+    It 'has one trustedPublisher row, conditioned on INSTALL_TRUSTED_PUBLISHER' {
+        @(Get-MsiRow $VariantMsi 'SELECT * FROM Wix4Certificate').Count | Should -Be 1
+        $component = @(Get-MsiRow $VariantMsi "SELECT Component, Condition FROM Component WHERE Component = 'TrustedPublisherCertificate'")
+        $component.Count | Should -Be 1
+        $component[0][1] | Should -BeExactly 'INSTALL_TRUSTED_PUBLISHER = "1"'
+        $secure = (@(Get-MsiRow $VariantMsi "SELECT Value FROM Property WHERE Property = 'SecureCustomProperties'")[0][0]) -split ';'
+        $secure | Should -Contain 'INSTALL_TRUSTED_PUBLISHER'
+        @(Get-MsiRow $VariantMsi "SELECT Value FROM Property WHERE Property = 'INSTALL_TRUSTED_PUBLISHER'").Count | Should -Be 0
     }
 
     It 'keeps the same locked folders and files as the default package' {

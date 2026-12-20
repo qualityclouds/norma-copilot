@@ -60,8 +60,14 @@ blocks the Norma hooks. Code is not checked." and the commit goes on. That is a 
 
 The way to run the hooks on such a machine is to sign the scripts and trust the publisher. Build the MSI with a
 `.cer` file (`Build-Msi.ps1 -PublisherCertificate file.cer`): the MSI then installs the certificate in the
-TrustedPublisher store of the machine. The `.cer` is the AllSigned or AppLocker way to allow signed Norma scripts; it
-does not turn the policy off.
+TrustedPublisher store of the machine, but only when you set the public property `INSTALL_TRUSTED_PUBLISHER=1`. The
+default is off, so a machine that does not set it gets no certificate. The `.cer` is the AllSigned or AppLocker way to
+allow signed Norma scripts; it does not turn the policy off.
+
+    msiexec /i norma-copilot.msi /qn [INSTALL_TRUSTED_PUBLISHER=1]
+
+The MSI also needs `ProgramData` to be `C:\ProgramData`, the only folder where Copilot reads its policy file. On a
+machine that moves it, the install stops with a message.
 
 ## Check an installed machine
 
