@@ -13,3 +13,5 @@ The plugin folder is the value of the variable `COPILOT_PLUGIN_ROOT`. The script
 
 The script prints the plugin version, the login state, the repository remote, what happens when Norma cannot check, and the answer of the Norma server (`GET /api/v1/plugin/copilot/status`, asked only when the user is logged in).
 If the variable is empty or the script is not found, say that the Norma plugin scripts are not installed yet.
+
+When the first line says `Managed policy hooks: active`, the managed install (MSI or PKG) runs the checks and the plugin hooks stand down. The version, the login issuer and the server shown are then those of the managed install, not of the plugin copy.
