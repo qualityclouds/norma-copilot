@@ -8,6 +8,11 @@
   The parent folders ProgramData\Norma, GitHub and GitHub\Copilot are locked too: a standard user who owned one of them
   could rename the folder below it and plant a file there (the trust check in ManagedPolicy.ps1 looks at the file and
   the policy.d folder, and this ACL closes the folders above).
+  PermissionEx replaces only the ACL, not the owner, and an owner keeps the right to change the ACL again. So the
+  deferred action GuardFolders runs as SYSTEM before any folder is made or locked. It fails the install when
+  ProgramData\Norma or ProgramData\GitHub, or an item below them, has an owner that is not SYSTEM, Administrators or
+  TrustedInstaller, or is a link: a folder that a standard user made before the install is refused, not adopted.
+  The command has no square bracket on purpose, because Windows Installer reads brackets as property names.
   The folder components have fixed GUIDs, because a folder as key path cannot use an automatic one.
   Build with installers/windows/Build-Msi.ps1; it adds RuntimeFiles.wxs, generated from git ls-files.
 -->
@@ -29,6 +34,12 @@
         </Directory>
       </Directory>
     </StandardDirectory>
+
+    <CustomAction Id="GuardFolders" Directory="TempFolder" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;$ok=@('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'); $sid=(New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList 'S-1-1-0').GetType(); foreach($p in '[CommonAppDataFolder]Norma','[CommonAppDataFolder]GitHub'){ if(-not (Test-Path -LiteralPath $p)){continue}; foreach($i in @(Get-Item -LiteralPath $p -Force)+@(Get-ChildItem -LiteralPath $p -Recurse -Force)){ $o=(Get-Acl -LiteralPath $i.FullName).GetOwner($sid).Value; if(($ok -notcontains $o) -or ($i.Attributes -band 'ReparsePoint')){ Write-Host ('Norma: refused, '+$i.FullName+' exists and a standard user may own it, or it is a link.'); exit 1 } } }; exit 0&quot;" />
+    <InstallExecuteSequence>
+      <Custom Action="GuardFolders" After="InstallInitialize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
 
     <ComponentGroup Id="LockedFolders">
       <Component Id="LockNorma" Guid="b97346f5-08e7-4b98-97b3-3f1cba2316c8" Directory="NormaFolder">

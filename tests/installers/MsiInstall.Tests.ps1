@@ -71,6 +71,16 @@ Describe 'the MSI installed and removed as SYSTEM' -Tag 'RequiresAdmin' -Skip:(-
         Test-NormaTrustedPolicyFile $PolicyFile | Should -BeTrue
     }
 
+    It 'refuses to install over a folder that a standard user owns (the owner keeps the right to change the ACL)' {
+        foreach ($folder in @('C:\ProgramData\GitHub', 'C:\ProgramData\Norma\copilot\scripts')) {
+            [void][System.IO.Directory]::CreateDirectory($folder)
+            Invoke-AsSystem "icacls.exe `"$folder`" /setowner *S-1-5-32-545" | Should -Be 0
+            Install-NormaMsi $Msi (Join-Path $Work 'o.log') | Should -Not -Be 0
+            Test-Path -LiteralPath $PolicyFile | Should -BeFalse
+            Clear-NormaMachineState
+        }
+    }
+
     It 'removes the policy file, the runtime and the folders it made (AC5)' {
         Install-NormaMsi $Msi (Join-Path $Work 'i.log') | Should -Be 0
         Uninstall-NormaMsi $Msi (Join-Path $Work 'u.log') | Should -Be 0
