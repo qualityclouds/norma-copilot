@@ -10,14 +10,12 @@ managed_install_folder() { printf '%s' '/Library/Application Support/Norma/copil
 
 # trusted_policy_file FILE: the file and its two folders are no links, root owns them and no group or world may write.
 trusted_policy_file() {
-  local item count=0
+  local item
   [ -f "$1" ] || return 1
   for item in "$1" "$(dirname "$1")" "$(dirname "$(dirname "$1")")"; do
     [ ! -L "$item" ] || return 1
     [ -n "$(find "$item" -prune -user 0 ! -perm -020 ! -perm -002 2> /dev/null)" ] || return 1
-    count=$((count + 1))
   done
-  [ "$count" -eq 3 ]
 }
 
 # plugin_stands_down COPY EVENT: succeeds for the plugin copy, for an event other than status, with a trusted policy file.
