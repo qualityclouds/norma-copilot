@@ -5,6 +5,7 @@ BeforeAll {
     . (Join-Path $Root 'scripts\lib\StatusView.ps1')
     $script:NormaNoRemoteText = 'Norma checks only git repositories with a remote. Files are not checked.'
     function Get-NormaStatusAnswer { param($Config, $RemoteUrl) $script:ServerRemote = $RemoteUrl; return @{ State = 'unavailable'; Body = ''; Retry = '' } }
+    function Get-NormaLastCheckLine { param($ApiBase, $Remote) return 'Last live check on this machine: LAST-LINE' }
     function Get-NormaRepository { param($Cwd) return $script:FakeRemote }
     function Read-NormaCredential { param($Issuer) return $script:FakeCredential }
     function Read-NormaWhenUnchecked { return 'allow' }

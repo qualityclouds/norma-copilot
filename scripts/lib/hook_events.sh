@@ -127,6 +127,7 @@ unchecked_answer() {
 # run_check ENDPOINT: token, batches, send, merge. Uses SEND_* of select_files.
 run_check() {
   NORMA_ENDPOINT=$1
+  mark_last_check
   get_access_token
   if [ -z "$NORMA_ACCESS" ]; then token_failure; return 0; fi
   NORMA_MODEL=$(find_model "$(transcript_path)" "$NORMA_TOOL_CALL_ID")
@@ -164,4 +165,5 @@ handle_status() {
   status_fetch "$url"
   status_local_lines "$url"
   status_server_lines "$NORMA_STATUS_STATE" "$NORMA_STATUS_BODY" "$NORMA_STATUS_RETRY"
+  last_check_line "$url"
 }

@@ -28,6 +28,7 @@ function Resolve-NormaTokenFailure {
 
 function Invoke-NormaCheck {
     param($Context, $Files, [string]$Endpoint)
+    Set-NormaLastCheckMarker $Context
     $access = Get-NormaAccessToken $Context.Config
     if (-not $access.Token) { return (Resolve-NormaTokenFailure -Context $Context -Access $access -FileCount $Files.Count) }
     $Context.Token = $access.Token
@@ -67,5 +68,5 @@ function Invoke-NormaStatus {
     $remote = Get-NormaRepository $Context.Cwd
     $remoteUrl = $(if ($remote -and $remote.RemoteUrl) { $remote.RemoteUrl } else { '' })
     $answer = Get-NormaStatusAnswer -Config $Context.Config -RemoteUrl $remoteUrl
-    return @(Get-NormaStatusLocalLine $Context $remoteUrl) + @(Get-NormaServerStatusLine $answer.State $answer.Body $answer.Retry)
+    return @(Get-NormaStatusLocalLine $Context $remoteUrl) + @(Get-NormaServerStatusLine $answer.State $answer.Body $answer.Retry) + @(Get-NormaLastCheckLine $Context.Config.ApiBase $remoteUrl)
 }

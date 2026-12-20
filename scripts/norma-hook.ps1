@@ -21,6 +21,7 @@ if ($HookEvent -ne 'status') {
     $finals = @($lines | Where-Object { $_ -notmatch $progressPattern })
     $final = if ($finals.Count -gt 0) { $finals[$finals.Count - 1] } elseif ($script:NormaCrashAnswer) { $script:NormaCrashAnswer } else { '{}' }
     $output = $progress + $final
+    try { Save-NormaLastCheck ([string[]]$output) } catch { $script:NormaLastError = $null }
 }
 if ($script:NormaLastError) {
     try {

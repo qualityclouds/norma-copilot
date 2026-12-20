@@ -12,6 +12,7 @@ setup() {
   read_when_unchecked() { printf 'allow'; }
   status_fetch() { FETCHED_REMOTE=${1:-}; NORMA_STATUS_STATE=unavailable; NORMA_STATUS_BODY=''; NORMA_STATUS_RETRY=''; }
   status_server_lines() { printf 'Norma server: SERVER-LINE %s\n' "$1"; }
+  last_check_line() { printf 'Last live check on this machine: LAST-LINE %s\n' "$1"; }
   repository() { NORMA_REMOTE=$REMOTE_FOR_TEST; [ -n "$REMOTE_FOR_TEST" ]; }
 }
 

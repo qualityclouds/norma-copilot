@@ -42,6 +42,24 @@ Describe 'norma-hook.ps1 status' -Tag 'Integration' {
         (Get-StubLog $Stub).Count | Should -Be 0
     }
 
+    It 'prints none yet, then the last live check that the hook saved, with no COPILOT_PLUGIN_DATA' {
+        $text = (Invoke-TestStatus).Output -join "`n"
+        $text | Should -BeLike '*Last live check on this machine: none yet*'
+        Enter-TestLogin
+        $text = (Invoke-NormaScript $script:Stub 'status' @{} $script:Data @{ COPILOT_PLUGIN_DATA = '' } $script:Repo).Output -join "`n"
+        $text | Should -BeLike '*Last live check on this machine: 20*Z, before commit, the commit was allowed.*'
+        @(Get-ChildItem -LiteralPath (Join-Path $script:Data 'plugin-data') -Filter 'last-check-*' -Recurse -ErrorAction SilentlyContinue) | Should -HaveCount 0
+        $file = @(Get-ChildItem -LiteralPath $script:Data -Filter 'last-check-*' -Recurse)
+        $file | Should -HaveCount 1
+        [System.IO.File]::ReadAllText($file[0].FullName) | Should -Not -Match 'access-|refresh-'
+    }
+
+    It 'saves nothing for a folder with no remote' {
+        Invoke-TestGit $script:Repo @('remote', 'remove', 'origin')
+        Enter-TestLogin
+        @(Get-ChildItem -LiteralPath $script:Data -Filter 'last-check-*' -Recurse -ErrorAction SilentlyContinue) | Should -HaveCount 0
+    }
+
     It 'asks the status endpoint with the token and prints one line for each item' {
         Enter-TestLogin
         $text = (Invoke-TestStatus).Output -join "`

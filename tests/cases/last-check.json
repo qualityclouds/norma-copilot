@@ -1,0 +1,122 @@
+{
+  "save": [
+    {
+      "name": "before commit refused: the progress message and the first line of the reason",
+      "lines": [
+        "{\"type\":\"progress\",\"message\":\"Norma: checking 1 file...\"}",
+        "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Norma refused the commit: 1 new issue in the staged files.\\nsecond line\"}"
+      ],
+      "decision": "refused",
+      "message": "Norma: checking 1 file... Norma refused the commit: 1 new issue in the staged files."
+    },
+    {
+      "name": "allowed with only a progress line",
+      "lines": [
+        "{\"type\":\"progress\",\"message\":\"Norma: checking 2 files...\"}",
+        "{}"
+      ],
+      "decision": "allowed",
+      "message": "Norma: checking 2 files..."
+    },
+    {
+      "name": "end of turn blocked",
+      "lines": [
+        "{\"type\":\"progress\",\"message\":\"Norma: checking 1 file...\"}",
+        "{\"decision\":\"block\",\"reason\":\"Norma found 2 new issues.\\nFix them.\"}"
+      ],
+      "decision": "blocked",
+      "message": "Norma: checking 1 file... Norma found 2 new issues."
+    },
+    {
+      "name": "not checked is allowed and keeps the text",
+      "lines": [
+        "{\"type\": \"progress\", \"message\": \"Norma: Norma is not available. 1 file is not checked.\"}",
+        "{}"
+      ],
+      "decision": "allowed",
+      "message": "Norma: Norma is not available. 1 file is not checked."
+    },
+    {
+      "name": "control and bidi characters are removed",
+      "lines": [
+        "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"a\\u001b[31m\\u202eb\\r\"}"
+      ],
+      "decision": "refused",
+      "message": "a[31mb"
+    }
+  ],
+  "show": [
+    {
+      "name": "no file",
+      "file": null,
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: none yet"
+    },
+    {
+      "name": "no remote",
+      "file": {
+        "time": "2026-12-14T14:02:11Z",
+        "event": "preToolUse",
+        "decision": "refused",
+        "message": "m"
+      },
+      "remote": "",
+      "line": "Last live check on this machine: none yet"
+    },
+    {
+      "name": "before commit refused",
+      "file": {
+        "time": "2026-12-14T14:02:11Z",
+        "event": "preToolUse",
+        "decision": "refused",
+        "message": "Norma refused the commit: 1 new issue in the staged files."
+      },
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: 2026-12-14T14:02:11Z, before commit, the commit was refused. Norma refused the commit: 1 new issue in the staged files."
+    },
+    {
+      "name": "before commit allowed without a message",
+      "file": {
+        "time": "2026-12-14T14:02:11Z",
+        "event": "preToolUse",
+        "decision": "allowed",
+        "message": ""
+      },
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: 2026-12-14T14:02:11Z, before commit, the commit was allowed."
+    },
+    {
+      "name": "end of turn blocked",
+      "file": {
+        "time": "2026-12-15T08:00:00Z",
+        "event": "agentStop",
+        "decision": "blocked",
+        "message": "Norma found 2 new issues."
+      },
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: 2026-12-15T08:00:00Z, end of turn, the agent was asked to fix issues. Norma found 2 new issues."
+    },
+    {
+      "name": "an edited file cannot fake a line",
+      "file": {
+        "time": "2026-12-15T08:00:00Z",
+        "event": "agentStop",
+        "decision": "allowed",
+        "message": "ok\u001b[31m\u202e"
+      },
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: 2026-12-15T08:00:00Z, end of turn, the changes were allowed. ok[31m"
+    },
+    {
+      "name": "an unknown decision",
+      "file": {
+        "time": "2026-12-15T08:00:00Z",
+        "event": "other",
+        "decision": "x",
+        "message": ""
+      },
+      "remote": "https://github.com/acme/demo.git",
+      "line": "Last live check on this machine: 2026-12-15T08:00:00Z, the result is not known."
+    }
+  ]
+}

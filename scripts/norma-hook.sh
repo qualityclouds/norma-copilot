@@ -28,6 +28,8 @@ NORMA_ROOT=$(dirname "$NORMA_SCRIPT_DIR")
 . "$NORMA_SCRIPT_DIR/lib/norma_api.sh"
 # shellcheck source=lib/status_view.sh
 . "$NORMA_SCRIPT_DIR/lib/status_view.sh"
+# shellcheck source=lib/last_check.sh
+. "$NORMA_SCRIPT_DIR/lib/last_check.sh"
 # shellcheck source=lib/session_log.sh
 . "$NORMA_SCRIPT_DIR/lib/session_log.sh"
 # shellcheck source=lib/hook_events.sh
@@ -47,7 +49,7 @@ print_answer() {
 }
 
 norma_hook_main() {
-  local event=${1:-} tmp
+  local event=${1:-} tmp answer
   tmp=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/norma-hook.XXXXXX" 2> /dev/null) || tmp=''
   if [ -z "$tmp" ]; then printf '{}\n'; return 0; fi
   # shellcheck disable=SC2064
@@ -58,7 +60,9 @@ norma_hook_main() {
     return 0
   fi
   (run_event "$event") > "$tmp/out" 2> "$tmp/error.txt"
-  print_answer "$tmp/out"
+  answer=$(print_answer "$tmp/out")
+  printf '%s\n' "$answer"
+  save_last_check "$answer" 2> /dev/null
   [ ! -s "$tmp/error.txt" ] || save_last_error "$tmp/error.txt"
   return 0
 }
