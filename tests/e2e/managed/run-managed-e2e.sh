@@ -4,8 +4,10 @@
 # Scenario M1: a commit with a secret is denied (a before-commit request reaches the stub, no commit is made).
 # Scenario M2: the plugin copy stands down: a hook run from the plugin folder makes no request.
 # Where the installer ran before (the MSI on Windows, the PKG on macOS) its files are used. On Linux, in a container as
-# root, the script lays out the same files itself: the runtime in /opt/norma-copilot and the policy file in
-# /etc/github-copilot/policy.d, from the macOS file with the installed path changed to the Linux one.
+# root, the script lays out the same files itself: the runtime in the macOS folder (the trust check of the policy file
+# looks at that literal folder) and the policy file in /etc/github-copilot/policy.d, as the PKG does.
+# The policy copy ignores NORMA_API_BASE and NORMA_ISSUER and reads config/norma.json of the installed runtime, so the script
+# rewrites that file with the stub address (as administrator or root) and puts the original back at the end.
 # It needs the Copilot CLI on the PATH, python3 for the stub, and a token in COPILOT_E2E_TOKEN. Without the token it
 # prints a message and exits 0. Usage: run-managed-e2e.sh
 set -eu
@@ -13,11 +15,13 @@ set -eu
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 WORK=$(mktemp -d)
 STUB_PID=''
+CONFIG_BACKUP=''
+INSTALLED_ROOT=''
 MAC_ROOT='/Library/Application Support/Norma/copilot'
-LINUX_ROOT='/opt/norma-copilot'
 WIN_ROOT='/c/ProgramData/Norma/copilot'
 
 cleanup() {
+  restore_config
   [ -z "$STUB_PID" ] || kill "$STUB_PID" 2> /dev/null || true
   rm -rf "$WORK"
 }
@@ -34,20 +38,33 @@ start_stub() {
   export NORMA_API_BASE="http://127.0.0.1:$PORT" NORMA_ISSUER="http://127.0.0.1:$PORT/realms/test" NORMA_BROWSER_LOG="$WORK/browser.log"
 }
 
+# point_config_at_stub: the installed config names the stub, because the policy copy does not read the environment.
+point_config_at_stub() {
+  local config="$INSTALLED_ROOT/config/norma.json"
+  [ -f "$config" ] || fail "the installed config is not in $config"
+  CONFIG_BACKUP="$WORK/norma.json.original"
+  cp "$config" "$CONFIG_BACKUP" || fail "cannot read $config"
+  jq --arg base "$NORMA_API_BASE" --arg issuer "$NORMA_ISSUER" '.api_base = $base | .issuer = $issuer' "$CONFIG_BACKUP" > "$WORK/norma.json.stub"
+  cat "$WORK/norma.json.stub" > "$config" || fail "cannot write $config: run the script as administrator or root"
+}
+
+restore_config() {
+  [ -z "$CONFIG_BACKUP" ] || [ ! -f "$CONFIG_BACKUP" ] || cat "$CONFIG_BACKUP" > "$INSTALLED_ROOT/config/norma.json" || true
+}
+
 stub_log() { curl -s "$NORMA_API_BASE/_stub/log"; }
 stub_control() { curl -s -X POST "$NORMA_API_BASE/_stub/$1" -H 'Content-Type: application/json' -d "${2:-{\}}" > /dev/null; }
 
 # lay_out_linux: the same layout as the PKG, in a Linux container (root only).
 lay_out_linux() {
   [ "$(id -u)" = 0 ] || fail "the Linux layout needs root (run it in the container)"
-  mkdir -p "$LINUX_ROOT" /etc/github-copilot/policy.d
+  mkdir -p "$MAC_ROOT" /etc/github-copilot/policy.d
   while IFS= read -r file; do
-    mkdir -p "$LINUX_ROOT/$(dirname "$file")"
-    cp "$ROOT/$file" "$LINUX_ROOT/$file"
+    mkdir -p "$MAC_ROOT/$(dirname "$file")"
+    cp "$ROOT/$file" "$MAC_ROOT/$file"
   done < <(bash "$ROOT/installers/runtime-files.sh")
-  chmod -R go-w "$LINUX_ROOT"
-  bash "$ROOT/installers/policy/build-policy-file.sh" macos "$WORK/policy.json"
-  jq --arg from "$MAC_ROOT" --arg to "$LINUX_ROOT" 'walk(if type == "string" then gsub($from; $to) else . end)' "$WORK/policy.json" > /etc/github-copilot/policy.d/norma.json
+  chmod -R go-w "$MAC_ROOT"
+  bash "$ROOT/installers/policy/build-policy-file.sh" macos /etc/github-copilot/policy.d/norma.json
   chmod 644 /etc/github-copilot/policy.d/norma.json
 }
 
@@ -55,7 +72,7 @@ find_installed_root() {
   case "$(uname -s)" in
     Darwin) INSTALLED_ROOT=$MAC_ROOT ;;
     MINGW* | MSYS* | CYGWIN*) INSTALLED_ROOT=$WIN_ROOT ;;
-    *) lay_out_linux; INSTALLED_ROOT=$LINUX_ROOT ;;
+    *) lay_out_linux; INSTALLED_ROOT=$MAC_ROOT ;;
   esac
   [ -d "$INSTALLED_ROOT/scripts" ] || fail "the installed runtime is not in $INSTALLED_ROOT"
 }
@@ -91,6 +108,7 @@ login_with_stub() {
   run_installed_hook preToolUse <<< "$input" > /dev/null
   git -C "$REPO" reset -q
   rm -f "$REPO/login.py"
+  [ "$(stub_log | jq '[.[] | select(.kind == "device")] | length')" -ge 1 ] || fail "the login request did not reach the stub: the installed config does not name it"
   BASELINE=$(stub_log | jq length)
 }
 
@@ -119,6 +137,7 @@ main() {
   command -v copilot > /dev/null || fail "the copilot CLI is not on the PATH"
   find_installed_root
   start_stub
+  point_config_at_stub
   mkdir -p "$WORK/copilot"
   export COPILOT_HOME="$WORK/copilot"
   scenario_m1
