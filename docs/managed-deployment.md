@@ -27,8 +27,15 @@ macOS:
     sudo installer -pkg norma-copilot-vX.Y.Z.pkg -target /
     sudo "/Library/Application Support/Norma/copilot/uninstall.sh"
 
-Intune: deploy the MSI as a Windows line-of-business app (MSI) or a Win32 app with the commands above. Deploy the PKG
-as a macOS line-of-business app (PKG). Intune installs as SYSTEM, which the MSI expects.
+Intune: deploy the MSI as a Windows line-of-business app (MSI) or a Win32 app with the commands above. Intune installs
+as SYSTEM, which the MSI expects.
+
+The PKG from the release is not signed. Intune accepts a PKG as a macOS line-of-business app only when a Developer ID
+Installer certificate signed it, so do not upload this file as a line-of-business app. Deploy it in one of these ways:
+
+- Intune: upload a macOS shell script that downloads the PKG from your own storage and runs `installer -pkg norma-copilot-vX.Y.Z.pkg -target /` as root. Intune runs such scripts as root, and `installer` does not need a signature.
+- Jamf or another MDM that installs an unsigned package as root.
+- Sign it yourself: run `bash installers/macos/build-pkg.sh X.Y.Z out.pkg "Developer ID Installer: Your Company (TEAMID)"`, then notarize the result. The signed file can go in as a line-of-business app.
 
 ## Settings that an administrator sets
 
