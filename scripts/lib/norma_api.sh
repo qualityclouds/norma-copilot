@@ -90,7 +90,8 @@ status_token() {
 # Prints the HTTP code; the body goes to $NORMA_TMP/status.body and the headers to $NORMA_TMP/status.hdr.
 status_request() {
   local limit query=()
-  [ -z "${1:-}" ] || query=(-G --data-urlencode "remote_url=$1")
+  # The remote goes through a file: curl.exe on Windows turns a non-ASCII command line argument into the ANSI code page.
+  if [ -n "${1:-}" ]; then printf '%s' "$1" > "$NORMA_TMP/remote.url"; query=(-G --data-urlencode "remote_url@remote.url"); fi
   limit=$(seconds_left); [ "$limit" -gt 10 ] && limit=10
   [ "$limit" -gt 0 ] || { printf '000'; return 0; }
   printf 'header = "Authorization: Bearer %s"\n' "$NORMA_ACCESS" > "$NORMA_TMP/auth.status"
