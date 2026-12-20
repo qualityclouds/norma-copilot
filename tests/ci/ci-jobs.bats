@@ -16,11 +16,16 @@ job_block() { awk -v job="$1" '$0 == "  " job ":" {found = 1; next} /^  [a-z0-9-
   run ! grep -qE 'Invoke-Pester -Path tests -CI' <<< "$job"
 }
 
-@test "the bats job runs only the unit and ci tests" {
+@test "the bats job runs only the unit, ci and installer file tests" {
   job="$(job_block bats)"
-  grep -q 'bats -r tests/unit tests/ci' <<< "$job"
+  grep -q 'bats -r tests/unit tests/ci tests/installers' <<< "$job"
   run ! grep -q 'tests/integration\|tests/e2e' <<< "$job"
   run ! grep -qE 'bats -r tests$' <<< "$job"
+}
+
+@test "PSScriptAnalyzer also covers Build-Msi.ps1 and the MSI helper, and ShellCheck the macOS PKG scripts" {
+  grep -q "'installers/windows/Build-Msi.ps1', 'tests/installers/helpers/Msi.ps1'" "$CI"
+  grep -q 'echo installers/macos/scripts/preinstall; echo installers/macos/scripts/postinstall' "$CI"
 }
 
 @test "the integration job runs only tests/integration on three systems" {
@@ -68,7 +73,7 @@ job_block() { awk -v job="$1" '$0 == "  " job ":" {found = 1; next} /^  [a-z0-9-
 @test "the installers job runs on Windows and macOS: bats on both, the MSI Pester tests with and without the administrator tag on Windows" {
   job="$(job_block installers)"
   grep -q 'os: \[windows-latest, macos-latest\]' <<< "$job"
-  grep -q 'bats tests/installers$' <<< "$job"
+  grep -q 'NORMA_INSTALLER_E2E=1 bats tests/installers$' <<< "$job"
   grep -q 'bats tests/installers/policy_file.bats' <<< "$job"
   grep -q 'dotnet tool install --global wix --version 5.0.2' <<< "$job"
   grep -q 'Invoke-Pester -Path tests/installers -ExcludeTagFilter RequiresAdmin -CI' <<< "$job"

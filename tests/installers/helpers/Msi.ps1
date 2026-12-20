@@ -9,6 +9,7 @@ function Test-WixAvailable {
 
 # Builds the MSI of the working tree into a new temporary folder and returns the file path.
 function New-NormaMsi {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A test helper: it builds a throwaway MSI.')]
     param([string]$PublisherCertificate = '')
     $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('norma-msi-test-' + [guid]::NewGuid().ToString('N'))
     [void][System.IO.Directory]::CreateDirectory($folder)
@@ -34,6 +35,7 @@ function Get-MsiRow {
     return $rows
 }
 function Test-MsiTableExists {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'The tables of an MSI: the name says what it asks.')]
     param([string]$Path, [string]$Table)
     $rows = @(Get-MsiRow $Path "SELECT Name FROM _Tables WHERE Name = '$Table'")
     return ($rows.Count -gt 0)
@@ -56,7 +58,7 @@ function Invoke-AsSystem {
         while (-not (Test-Path -LiteralPath $exitFile) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
         if (-not (Test-Path -LiteralPath $exitFile)) { throw "the SYSTEM task did not end in $TimeoutSeconds s: $Command" }
         $output = if (Test-Path -LiteralPath "$work\out.txt") { Get-Content -LiteralPath "$work\out.txt" -Raw } else { '' }
-        Write-Host $output
+        Write-Information -MessageData $output -InformationAction Continue
         return [int](Get-Content -LiteralPath $exitFile -Raw).Trim()
     } finally {
         & schtasks.exe /Delete /TN $name /F | Out-Null

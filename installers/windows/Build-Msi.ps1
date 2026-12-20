@@ -39,6 +39,7 @@ function ConvertTo-XmlText {
 }
 
 function New-DirectoryXml {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A helper of the build script: it only builds text.')]
     param([string[]]$Files)
     $folders = @($Files | ForEach-Object { Split-Path -Path $_ -Parent } | Where-Object { $_ } | Sort-Object -Unique)
     $lines = @()
@@ -52,6 +53,7 @@ function New-DirectoryXml {
 }
 
 function New-RuntimeFragment {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A helper of the build script: it only builds text.')]
     param([string[]]$Files)
     $components = @()
     $index = 0
@@ -70,6 +72,7 @@ function New-RuntimeFragment {
 }
 
 function New-PolicyFile {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'A helper of the build script: it writes the file the build needs.')]
     param([string]$Target)
     & bash (Join-Path $Root 'installers/policy/build-policy-file.sh') windows $Target
     if ($LASTEXITCODE -ne 0) { throw 'build-policy-file.sh failed' }
