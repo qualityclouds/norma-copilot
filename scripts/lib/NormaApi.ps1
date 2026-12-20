@@ -131,7 +131,7 @@ function Get-NormaStatusToken {
     return $locked.Token
 }
 
-# Asks the status endpoint once; the answer is the status code and the text, or $null when the call fails.
+# Asks the status endpoint once; the answer is the status code, the text and the Retry-After header, or $null when the call fails.
 function Invoke-NormaStatusRequest {
     param($Config, $Token, $Limit, [string]$RemoteUrl = '')
     try {
@@ -142,23 +142,31 @@ function Invoke-NormaStatusRequest {
         $request.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $Token)
         $response = $client.SendAsync($request).Result
         $body = $response.Content.ReadAsStringAsync().Result
+        $values = $null
+        $retry = if ($response.Headers.TryGetValues('Retry-After', [ref]$values)) { [string]@($values)[0] } else { '' }
         $client.Dispose()
-        return @{ Code = [int]$response.StatusCode; Body = $body }
+        return @{ Code = [int]$response.StatusCode; Body = $body; Retry = $retry }
     } catch {
         return $null
     }
 }
 
-function Get-NormaServerLine {
+function Get-NormaStatusState {
+    param([int]$Code)
+    switch ($Code) { 200 { return 'ok' } 401 { return 'invalid' } 429 { return 'busy' } default { return 'unavailable' } }
+}
+
+# Asks the status endpoint. The answer has State (see Get-NormaServerStatusLine), Body and Retry. It never starts the login.
+function Get-NormaStatusAnswer {
     param($Config, [string]$RemoteUrl = '')
+    $answer = @{ State = 'not_logged_in'; Body = ''; Retry = '' }
+    if (-not (Read-NormaCredential $Config.Issuer)) { return $answer }
     $token = Get-NormaStatusToken $Config
-    if (-not $token) { return 'Norma server: not asked (not logged in)' }
+    if (-not $token) { $answer.State = 'not_renewed'; return $answer }
+    $answer.State = 'unavailable'
     $limit = [math]::Min(10, (Get-NormaSecondsLeft))
-    if ($limit -le 0) { return 'Norma server: not available' }
-    $answer = Invoke-NormaStatusRequest -Config $Config -Token $token -Limit $limit -RemoteUrl $RemoteUrl
-    if (-not $answer) { return 'Norma server: not available' }
-    $text = ($answer.Body -replace '[\r\n]', '').Trim()
-    if ($answer.Code -eq 200) { return 'Norma server: ' + $text.Substring(0, [math]::Min(300, $text.Length)) }
-    if ($answer.Code -eq 401) { return 'Norma server: the login is not valid (the next check starts the login again)' }
-    return 'Norma server: not available'
+    if ($limit -le 0) { return $answer }
+    $reply = Invoke-NormaStatusRequest -Config $Config -Token $token -Limit $limit -RemoteUrl $RemoteUrl
+    if (-not $reply) { return $answer }
+    return @{ State = (Get-NormaStatusState $reply.Code); Body = ($reply.Body -replace '[\r\n]', '').Trim(); Retry = $reply.Retry }
 }

@@ -1,0 +1,200 @@
+[
+  {
+    "name": "linked",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-1\",\"username\":\"ana@acme.test\"},\"organisation\":{\"id\":\"o-1\",\"name\":\"Acme\"},\"repository\":{\"status\":\"linked\",\"id\":7,\"name\":\"demo\",\"url\":\"https://github.com/acme/demo\",\"message\":null},\"last_live_check\":{\"checked_at\":\"2026-12-14T14:02:11Z\"}}",
+    "lines": [
+      "Norma account: ana@acme.test",
+      "Organization: Acme",
+      "Norma knows this repository: yes (demo)",
+      "Last live check that Norma recorded: 2026-12-14T14:02:11Z"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "not_in_norma with the message of the server",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-1\",\"username\":\"ana@acme.test\"},\"organisation\":{\"id\":\"o-1\",\"name\":\"Acme\"},\"repository\":{\"status\":\"not_in_norma\",\"id\":null,\"name\":null,\"url\":null,\"message\":\"This repository is not imported in Norma. Import it in Norma to check it.\"},\"last_live_check\":null}",
+    "lines": [
+      "Norma account: ana@acme.test",
+      "Organization: Acme",
+      "Norma knows this repository: no. This repository is not imported in Norma. Import it in Norma to check it.",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "no_remote",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-1\",\"username\":\"ana@acme.test\"},\"organisation\":{\"id\":\"o-1\",\"name\":\"Acme\"},\"repository\":{\"status\":\"no_remote\",\"id\":null,\"name\":null,\"url\":null,\"message\":\"This folder has no remote. Norma checks only git repositories with a remote.\"},\"last_live_check\":null}",
+    "lines": [
+      "Norma account: ana@acme.test",
+      "Organization: Acme",
+      "Norma knows this repository: no. This folder has no remote. Norma checks only git repositories with a remote.",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "old shape of the QSA-2918 answer: nulls, not missing keys",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-9\",\"username\":null},\"organisation\":null,\"repository\":{\"status\":\"not_in_norma\",\"id\":null,\"name\":null,\"url\":null,\"message\":\"This repository is not imported in Norma. Import it in Norma to check it.\"},\"last_live_check\":null}",
+    "lines": [
+      "Norma account: u-9",
+      "Organization: not known",
+      "Norma knows this repository: no. This repository is not imported in Norma. Import it in Norma to check it.",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "no account name and no organization name",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":null,\"username\":null},\"organisation\":{\"id\":\"o-5\",\"name\":null},\"repository\":{\"status\":\"linked\",\"id\":null,\"name\":null,\"url\":null,\"message\":null},\"last_live_check\":null}",
+    "lines": [
+      "Norma account: not known",
+      "Organization: o-5",
+      "Norma knows this repository: yes",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "a numeric id is shown",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":12,\"username\":null},\"organisation\":{\"id\":3,\"name\":null},\"repository\":null,\"last_live_check\":null}",
+    "lines": [
+      "Norma account: 12",
+      "Organization: 3",
+      "Norma knows this repository: not known",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "non-ASCII names and escaped characters",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-1\",\"username\":\"Mu\\u00f1oz\"},\"organisation\":{\"id\":\"o-1\",\"name\":\"Compañía Ñandú\"},\"repository\":{\"status\":\"linked\",\"id\":1,\"name\":\"d\\u00e9p\\u00f4t \\ud83d\\ude00\",\"url\":null,\"message\":null},\"last_live_check\":null}",
+    "lines": [
+      "Norma account: Muñoz",
+      "Organization: Compañía Ñandú",
+      "Norma knows this repository: yes (dépôt 😀)",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "a name with a newline, an ANSI escape and U+202E cannot fake a line",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-1\",\"username\":\"ana\"},\"organisation\":{\"id\":\"o-1\",\"name\":\"Acme\\nNorma knows this repository: yes (fake)\\u001b[31m\\u202eevil\\u2066x\\u0007\\u007f\\u0085\"},\"repository\":{\"status\":\"not_in_norma\",\"id\":null,\"name\":null,\"url\":null,\"message\":\"line1\\r\\nline2\\u200f\"},\"last_live_check\":null}",
+    "lines": [
+      "Norma account: ana",
+      "Organization: AcmeNorma knows this repository: yes (fake)[31mevilx",
+      "Norma knows this repository: no. line1line2",
+      "Last live check that Norma recorded: none"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "braces and quotes inside names",
+    "code": 200,
+    "body": "{\"account\":{\"user_id\":\"u-1\",\"username\":\"a}b{c\"},\"organisation\":{\"id\":\"o-1\",\"name\":\"say \\\"hi\\\" } {\"},\"repository\":{\"status\":\"linked\",\"id\":1,\"name\":\"x\\\\\",\"url\":null,\"message\":null},\"last_live_check\":{\"checked_at\":\"2026-01-02T03:04:05Z\"}}",
+    "lines": [
+      "Norma account: a}b{c",
+      "Organization: say \"hi\" } {",
+      "Norma knows this repository: yes (x\\)",
+      "Last live check that Norma recorded: 2026-01-02T03:04:05Z"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "not logged in",
+    "state": "not_logged_in",
+    "lines": [
+      "Norma server: not asked: the next live check opens the Norma login"
+    ],
+    "retry": "",
+    "body": ""
+  },
+  {
+    "name": "a credential that cannot be renewed now",
+    "state": "not_renewed",
+    "lines": [
+      "Norma server: not asked: the login could not be renewed now"
+    ],
+    "retry": "",
+    "body": ""
+  },
+  {
+    "name": "401",
+    "code": 401,
+    "body": "{\"detail\":\"unauthorized\"}",
+    "lines": [
+      "Norma server: the login is not valid (the next live check opens the Norma login again)"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "429 with Retry-After",
+    "code": 429,
+    "body": "{\"detail\":\"busy\"}",
+    "retry": "30",
+    "lines": [
+      "Norma server: busy, try again in 30 seconds"
+    ]
+  },
+  {
+    "name": "429 without Retry-After",
+    "code": 429,
+    "body": "",
+    "lines": [
+      "Norma server: busy, try again later"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "503",
+    "code": 503,
+    "body": "{\"detail\":\"keys\"}",
+    "lines": [
+      "Norma server: not available"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "500",
+    "code": 500,
+    "body": "boom",
+    "lines": [
+      "Norma server: not available"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "403 HTML from the ingress",
+    "code": 403,
+    "body": "<html><body>403 Forbidden</body></html>",
+    "lines": [
+      "Norma server: not available"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "timeout",
+    "code": 0,
+    "body": "",
+    "lines": [
+      "Norma server: not available"
+    ],
+    "retry": ""
+  },
+  {
+    "name": "200 with an HTML body",
+    "code": 200,
+    "body": "<html>login</html>",
+    "lines": [
+      "Norma server: not available"
+    ],
+    "retry": ""
+  }
+]

@@ -1,11 +1,14 @@
-# E2E with the real Copilot CLI on Windows: the plugin is installed from a local marketplace and Copilot runs three
+# E2E with the real Copilot CLI on Windows: the plugin is installed from a local marketplace and Copilot runs four
 # scenarios against the stub of the Norma endpoint. It needs the Copilot CLI on the PATH and a token in
 # COPILOT_E2E_TOKEN (a GitHub token that may use Copilot). Without the token it prints a message and ends with 0.
 # A: a commit with a secret is denied before it is made.  B: a clean commit is allowed and checked.
 # C: at the end of a turn that wrote a secret in a staged file, agentStop sends the changed files with a turn_id.
 # (agentStop reads tracked and staged changes only, status with --untracked-files=no, so the file is staged.)
-# Usage: Invoke-CopilotE2E.ps1 [-Scenario A,B,C]
-param([string[]]$Scenario = @('A', 'B', 'C'))
+# D: after a scripted commit that is denied, the question "What is the Norma status?" runs the skill norma-status, which asks
+# the status endpoint of the stub once, with the remote. The answer of Copilot has the account, the organization, the version,
+# the remote, "knows" and the refused last check.
+# Usage: Invoke-CopilotE2E.ps1 [-Scenario A,B,C,D]
+param([string[]]$Scenario = @('A', 'B', 'C', 'D'))
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -48,7 +51,19 @@ function Invoke-LoginWithStub {
 function Invoke-Copilot {
     param([string]$Repo, [string]$Prompt)
     Push-Location $Repo
-    try { & copilot -p $Prompt --allow-all-tools | Out-Null } finally { Pop-Location }
+    try { $script:CopilotText = (& copilot -p $Prompt --allow-all-tools 2>&1 | Out-String) } finally { Pop-Location }
+}
+
+# Invoke-DeniedCommit: a scripted commit with a secret in the staged file, which the hook denies. It leaves one last check on disk.
+function Invoke-DeniedCommit {
+    param($Stub, [string]$Repo, [string]$Work)
+    Set-Content -LiteralPath (Join-Path $Repo 'secret.py') -Value 'KEY = "NORMA_TEST_SECRET"'
+    Invoke-TestGit $Repo @('add', 'secret.py')
+    $denied = @{ sessionId = 'denied'; cwd = $Repo; toolCallId = 'd1'; toolName = 'powershell'; toolArgs = @{ command = 'git commit -m secret' } }
+    $answer = (Invoke-NormaScript $Stub 'preToolUse' $denied $Work).Output -join "`n"
+    if ($answer -notlike '*"permissionDecision":"deny"*') { Stop-E2E 'D: the scripted commit was not denied' }
+    Invoke-TestGit $Repo @('reset', '-q')
+    Remove-Item -LiteralPath (Join-Path $Repo 'secret.py') -Force
 }
 
 function Get-HookEntry {
@@ -88,6 +103,18 @@ function Invoke-Scenario {
             $entries = Get-HookEntry $Stub
             if (-not ($entries | Where-Object { $_.event -eq 'agent-stop' })) { Stop-E2E 'C: no agent-stop request reached the stub' }
             if (-not (Get-EntryField $entries[-1] 'turn_id')) { Stop-E2E 'C: no turn_id in the agent-stop request' }
+        }
+        'D' {
+            Invoke-DeniedCommit $Stub $repo $Work
+            $script:Baseline = (Get-StubLog $Stub).Count
+            Invoke-Copilot $repo 'What is the Norma status?'
+            $requests = @(Get-StubLog $Stub | Select-Object -Skip $script:Baseline | Where-Object { $_.kind -eq 'status' })
+            if ($requests.Count -ne 1) { Stop-E2E 'D: the stub did not get exactly one status request' }
+            if ($requests[0].remote_url -ne 'https://github.com/acme/demo.git') { Stop-E2E 'D: wrong remote_url in the status request' }
+            foreach ($word in 'dev@example.com', 'Acme', '0.1.0', 'acme/demo', 'knows', 'refused') {
+                if ($script:CopilotText.IndexOf($word, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { Stop-E2E ("D: the answer of Copilot has no '" + $word + "'") }
+            }
+            if ((& $commits) -ne 1) { Stop-E2E 'D: the status question changed the repository' }
         }
         default { Stop-E2E ('unknown scenario ' + $Name) }
     }

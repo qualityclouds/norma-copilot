@@ -51,3 +51,38 @@ json_get_bool() {
   local re='(^|[^\\])"'"$1"'"[[:space:]]*:[[:space:]]*(true|false)'
   if [[ $2 =~ $re ]]; then printf '%s' "${BASH_REMATCH[2]}"; else printf 'false'; fi
 }
+
+# json_get_scalar KEY JSON: the string or the number value of "KEY" (nothing for null, an object or a missing key).
+json_get_scalar() {
+  local re='(^|[^\\])"'"$1"'"[[:space:]]*:[[:space:]]*(-?[0-9]+)' value
+  value=$(json_get_string "$1" "$2")
+  if [ -n "$value" ]; then printf '%s' "$value"; elif [[ $2 =~ $re ]]; then printf '%s' "${BASH_REMATCH[2]}"; fi
+}
+
+# json_object_length TEXT: the length of the object that starts at the first character of TEXT. A brace inside a string
+# does not count. Fails when the object is not closed.
+json_object_length() {
+  local s=$1 i=0 n=${#1} depth=0 in_string=0 c
+  while [ "$i" -lt "$n" ]; do
+    c=${s:i:1}; i=$((i + 1))
+    if [ "$in_string" = 1 ]; then
+      case $c in '\') i=$((i + 1)) ;; '"') in_string=0 ;; esac
+      continue
+    fi
+    case $c in
+      '"') in_string=1 ;;
+      '{') depth=$((depth + 1)) ;;
+      '}') depth=$((depth - 1)); if [ "$depth" -eq 0 ]; then printf '%s' "$i"; return 0; fi ;;
+    esac
+  done
+  return 1
+}
+
+# json_get_object KEY JSON: the text of the object value of "KEY", braces included (nothing for null or a missing key).
+json_get_object() {
+  local re='(^|[^\\])"'"$1"'"[[:space:]]*:[[:space:]]*\{' rest length
+  [[ $2 =~ $re ]] || return 0
+  rest="{${2#*"${BASH_REMATCH[0]}"}"
+  length=$(json_object_length "$rest") || return 0
+  printf '%s' "${rest:0:length}"
+}

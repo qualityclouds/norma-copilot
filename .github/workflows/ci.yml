@@ -305,7 +305,7 @@ jobs:
         run: docker compose -f tests/e2e/keycloak/compose.yml down -v
 
   copilot-e2e:
-    # Real Copilot CLI with scenarios A, B and C. It runs by hand (workflow_dispatch) and never blocks ci-ok:
+    # Real Copilot CLI with scenarios A, B, C and D. It runs by hand (workflow_dispatch) and never blocks ci-ok:
     # it needs the secret COPILOT_E2E_TOKEN (a GitHub token that may use Copilot) and the model answers are not deterministic.
     name: copilot-e2e (${{ matrix.os }})
     if: github.event_name == 'workflow_dispatch'
@@ -336,15 +336,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bash32"
           ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
           echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
-      - name: Scenarios A, B and C on macOS and Linux
+      - name: Scenarios A, B, C and D on macOS and Linux
         if: runner.os != 'Windows'
-        run: bash tests/e2e/copilot-cli/run-linux-copilot.sh A B C
+        run: bash tests/e2e/copilot-cli/run-linux-copilot.sh A B C D
         env:
           COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
-      - name: Scenarios A, B and C on Windows
+      - name: Scenarios A, B, C and D on Windows
         if: runner.os == 'Windows'
         shell: powershell
-        run: ./tests/e2e/copilot-cli/Invoke-CopilotE2E.ps1 -Scenario A, B, C
+        run: ./tests/e2e/copilot-cli/Invoke-CopilotE2E.ps1 -Scenario A, B, C, D
         env:
           COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
 

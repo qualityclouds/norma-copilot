@@ -28,6 +28,7 @@ function Resolve-NormaTokenFailure {
 
 function Invoke-NormaCheck {
     param($Context, $Files, [string]$Endpoint)
+    Write-NormaLastCheckMarker $Context
     $access = Get-NormaAccessToken $Context.Config
     if (-not $access.Token) { return (Resolve-NormaTokenFailure -Context $Context -Access $access -FileCount $Files.Count) }
     $Context.Token = $access.Token
@@ -49,18 +50,23 @@ function Resolve-NormaResult {
     return $lines + @(Merge-NormaAnswer $Result.Answers)
 }
 
+# The lines about this machine and this folder. Nothing here asks the server.
+function Get-NormaStatusLocalLine {
+    param($Context, [string]$RemoteUrl)
+    $login = if (Read-NormaCredential $Context.Config.Issuer) { 'logged in' } else { 'not logged in' }
+    $folder = if ($RemoteUrl) { $RemoteUrl } else { 'none. ' + $script:NormaNoRemoteText }
+    return @(
+        ('Norma plugin version: ' + $Context.Config.Version),
+        ('Norma login: ' + $login + ' (' + $Context.Config.Issuer + ')'),
+        ('Repository of this folder: ' + $folder),
+        ('When Norma cannot check: ' + (Read-NormaWhenUnchecked))
+    )
+}
+
 function Invoke-NormaStatus {
     param($Context)
     $remote = Get-NormaRepository $Context.Cwd
     $remoteUrl = $(if ($remote -and $remote.RemoteUrl) { $remote.RemoteUrl } else { '' })
-    $server = Get-NormaServerLine -Config $Context.Config -RemoteUrl $remoteUrl
-    $credential = Read-NormaCredential $Context.Config.Issuer
-    $login = if ($credential) { 'logged in' } else { 'not logged in' }
-    return @(
-        ('Norma plugin version: ' + $Context.Config.Version),
-        ('Norma login: ' + $login + ' (' + $Context.Config.Issuer + ')'),
-        ('Repository remote: ' + $(if ($remote -and $remote.RemoteUrl) { $remote.RemoteUrl } else { 'none' })),
-        ('When Norma cannot check: ' + (Read-NormaWhenUnchecked)),
-        $server
-    )
+    $answer = Get-NormaStatusAnswer -Config $Context.Config -RemoteUrl $remoteUrl
+    return @(Get-NormaStatusLocalLine $Context $remoteUrl) + @(Get-NormaServerStatusLine $answer.State $answer.Body $answer.Retry) + @(Get-NormaLastCheckLine $Context.Config.ApiBase $remoteUrl)
 }

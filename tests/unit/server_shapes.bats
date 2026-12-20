@@ -11,18 +11,17 @@ setup() {
   NORMA_ISSUER=https://account.example.com/realms/test
   NORMA_CLIENT_ID=plugin
   NORMA_DEADLINE=$(($(date +%s) + 60))
-  for module in json git turn_state credential_store device_flow norma_api hook_input session_log; do
+  for module in json git turn_state credential_store device_flow norma_api status_view hook_input session_log; do
     # shellcheck source=/dev/null
     . "$ROOT/scripts/lib/$module.sh"
   done
 }
 
-@test "a status body with last_live_check null and not_in_norma is shown as it is" {
-  status_token() { NORMA_ACCESS=token; }
-  status_request() { printf '%s' '{"last_live_check":null,"repository":{"status":"not_in_norma"}}' > "$NORMA_TMP/status.body"; printf 200; }
-  run status_server_line
+@test "a status body with last_live_check null and not_in_norma shows the none and not known lines" {
+  run status_server_lines ok '{"account":{"user_id":"u-9","username":null},"organisation":null,"repository":{"status":"not_in_norma","id":null,"name":null,"url":null,"message":null},"last_live_check":null}'
   [ "$status" -eq 0 ]
-  [[ $output == 'Norma server: {"last_live_check":null,"repository":{"status":"not_in_norma"}}' ]]
+  [[ $output == *'Norma account: u-9'* && $output == *'Organization: not known'* && $output == *'Norma knows this repository: no.'* ]]
+  [[ $output == *'Last live check that Norma recorded: none'* ]]
 }
 
 @test "a device answer with interval null and no verification_uri_complete gets the default interval and the plain URI" {

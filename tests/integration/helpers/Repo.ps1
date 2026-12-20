@@ -48,7 +48,7 @@ function Get-StubLog {
 }
 
 function Invoke-NormaScript {
-    param($Stub, [string]$HookEvent, $InputObject, [string]$DataDir, [hashtable]$ExtraEnv = @{})
+    param($Stub, [string]$HookEvent, $InputObject, [string]$DataDir, [hashtable]$ExtraEnv = @{}, [string]$WorkDir = '')
     $script = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\scripts\norma-hook.ps1')).Path
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = 'powershell'
@@ -57,6 +57,7 @@ function Invoke-NormaScript {
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.CreateNoWindow = $true
+    if ($WorkDir) { $info.WorkingDirectory = $WorkDir }
     $info.EnvironmentVariables['NORMA_API_BASE'] = $Stub.Base
     $info.EnvironmentVariables['NORMA_ISSUER'] = $Stub.Base + '/realms/test'
     $info.EnvironmentVariables['LOCALAPPDATA'] = $DataDir

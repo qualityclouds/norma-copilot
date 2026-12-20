@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Unit tests of handle_status (hook_events.sh) with the credential, the repository and the server line replaced.
+# Unit tests of handle_status (hook_events.sh) with the credential, the repository and the server answer replaced.
 # The integration tests in tests/integration/status.bats run the real script against the stub.
 
 setup() {
@@ -10,7 +10,9 @@ setup() {
   CREDENTIAL=''
   read_credential() { printf '%s' "$CREDENTIAL"; }
   read_when_unchecked() { printf 'allow'; }
-  status_server_line() { printf 'Norma server: SERVER-LINE %s' "${1:-}"; }
+  status_fetch() { FETCHED_REMOTE=${1:-}; NORMA_STATUS_STATE=unavailable; NORMA_STATUS_BODY=''; NORMA_STATUS_RETRY=''; }
+  status_server_lines() { printf 'Norma server: SERVER-LINE %s\n' "$1"; }
+  last_check_line() { printf 'Last live check on this machine: LAST-LINE %s\n' "$1"; }
   repository() { NORMA_REMOTE=$REMOTE_FOR_TEST; [ -n "$REMOTE_FOR_TEST" ]; }
 }
 
@@ -20,9 +22,9 @@ setup() {
   [ "$status" -eq 0 ]
   [[ $output == *'Norma plugin version: 1.2.3'* ]]
   [[ $output == *'Norma login: not logged in (https://id.example.test/realms/t)'* ]]
-  [[ $output == *'Repository remote: https://github.com/acme/demo.git'* ]]
+  [[ $output == *'Repository of this folder: https://github.com/acme/demo.git'* ]]
   [[ $output == *'When Norma cannot check: allow'* ]]
-  [[ $output == *'Norma server: SERVER-LINE'* ]]
+  [[ $output == *'Norma server: SERVER-LINE unavailable'* ]]
 }
 
 @test "status with a credential says logged in" {
@@ -35,7 +37,7 @@ setup() {
 @test "status prints none when the folder has no repository or no remote" {
   REMOTE_FOR_TEST=''
   run handle_status
-  [[ $output == *'Repository remote: none'* ]]
+  [[ $output == *'Repository of this folder: none. Norma checks only git repositories with a remote. Files are not checked.'* ]]
 }
 
 @test "status never prints the credential" {
@@ -45,11 +47,11 @@ setup() {
   [[ $output != *SECRET* ]]
 }
 
-@test "status gives the remote to the server line, and nothing when there is no remote" {
+@test "status gives the remote to the server, and nothing when there is no remote" {
   REMOTE_FOR_TEST=https://github.com/acme/demo.git
-  run handle_status
-  [[ $output == *'Norma server: SERVER-LINE https://github.com/acme/demo.git'* ]]
+  handle_status > /dev/null
+  [ "$FETCHED_REMOTE" = https://github.com/acme/demo.git ]
   REMOTE_FOR_TEST=''
-  run handle_status
-  [[ $output != *'SERVER-LINE https'* ]]
+  handle_status > /dev/null
+  [ -z "$FETCHED_REMOTE" ]
 }
