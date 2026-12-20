@@ -266,6 +266,139 @@ jobs:
           Import-Module Pester -RequiredVersion 6.3.0
           Invoke-Pester -Path tests/integration -TagFilter RequiresAdmin -CI
 
+  installers:
+    # The managed install: the MSI on Windows (built with WiX 5.0.2, installed as SYSTEM on the runner, which is an
+    # administrator) and the PKG on macOS (installed with sudo). Linux runs the policy file tests in the bats job.
+    name: installers (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install bats-core 1.14.0
+        shell: bash
+        run: |
+          # v1.14.0, pinned by its commit
+          git clone https://github.com/bats-core/bats-core.git "$RUNNER_TEMP/bats-core"
+          git -C "$RUNNER_TEMP/bats-core" checkout eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+          "$RUNNER_TEMP/bats-core/install.sh" "$RUNNER_TEMP/bats"
+      - name: Use the system bash 3.2 first on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Run the installer tests with bats on macOS (payload, uninstall script and the real PKG install with sudo)
+        if: runner.os == 'macOS'
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bats tests/installers
+      - name: Run the policy file tests with bats on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          export PATH="$RUNNER_TEMP/bats/bin:$PATH"
+          bats tests/installers/policy_file.bats
+      - name: Install WiX 5.0.2 and Pester
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: Read the tables of the MSI with Pester
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/installers -ExcludeTagFilter RequiresAdmin -CI
+      - name: Install and remove the MSI as SYSTEM with Pester (the runner is an administrator)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Import-Module Pester -RequiredVersion 6.3.0
+          Invoke-Pester -Path tests/installers -TagFilter RequiresAdmin -CI
+
+  copilot-policy-path:
+    # The Copilot runtime reads the policy hook files from a fixed folder (gap 6). If a new CLI version moves it, the
+    # installers would write a file that nobody reads: look for the path in the runtime.node that the CLI unpacks.
+    name: copilot-policy-path (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        run: |
+          npm i -g "@github/copilot@$CLI_VERSION"
+          echo "copilot cli version: $(copilot --version | head -1)"
+        env:
+          CLI_VERSION: ${{ inputs.copilot-cli-version || 'latest' }}
+      - name: Find the policy folder in runtime.node
+        run: |
+          module="$(find "$HOME" -name runtime.node -path '*prebuilds*' 2> /dev/null | head -n 1)"
+          [ -n "$module" ] || { echo "the Copilot CLI did not unpack a runtime.node under $HOME"; exit 1; }
+          grep -qa '/etc/github-copilot/policy.d' "$module" || { echo "$module does not name /etc/github-copilot/policy.d"; exit 1; }
+          echo "policy folder found in $module"
+
+  installers-copilot-e2e:
+    # The real Copilot CLI with the installed managed policy and no plugin, in a folder that nobody trusts. It runs by
+    # hand (workflow_dispatch) and never blocks ci-ok: it needs the secret COPILOT_E2E_TOKEN and the answers vary.
+    name: installers-copilot-e2e (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Copilot CLI
+        run: npm i -g "@github/copilot@$CLI_VERSION"
+        env:
+          CLI_VERSION: ${{ inputs.copilot-cli-version }}
+      - name: Install WiX 5.0.2 and the MSI
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          ./installers/windows/Build-Msi.ps1 -OutFile "$env:RUNNER_TEMP\norma.msi"
+          $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$env:RUNNER_TEMP\norma.msi`"", '/qn' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "msiexec failed with $($process.ExitCode)" }
+      - name: Build and install the PKG
+        if: runner.os == 'macOS'
+        run: |
+          bash installers/macos/build-pkg.sh "$(jq -r .version plugin.json)" "$RUNNER_TEMP/norma.pkg"
+          sudo installer -pkg "$RUNNER_TEMP/norma.pkg" -target /
+      - name: Run the managed scenario
+        run: bash tests/e2e/managed/run-managed-e2e.sh
+        env:
+          COPILOT_E2E_TOKEN: ${{ secrets.COPILOT_E2E_TOKEN }}
+
   keycloak-e2e:
     name: keycloak-e2e
     runs-on: ubuntu-latest
@@ -351,7 +484,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats, integration, keycloak-e2e]
+    needs: [plugin-gates, marketplace-install, versions, powershell, shellcheck, bats, integration, installers, copilot-policy-path, keycloak-e2e]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

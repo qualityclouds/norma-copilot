@@ -42,7 +42,7 @@ setup() {
 
 @test "ci.yml can test a given ref and keeps its artifact names apart" {
   grep -q '^      ref:' "$CI"
-  [ "$(grep -c 'ref: \${{ inputs.ref }}' "$CI")" -eq 9 ]
+  [ "$(grep -c 'ref: \${{ inputs.ref }}' "$CI")" -eq 12 ]
   grep -q "name: ci-pins\${{ inputs.ref && '-signed' || '' }}" "$CI"
   grep -q "log-artifact: plugin-gates-log\${{ inputs.ref && '-signed' || '' }}" "$CI"
 }
@@ -54,7 +54,7 @@ setup() {
 }
 
 @test "publish waits for verify-signed and needs it green when signing is on" {
-  grep -q 'needs: \[main-ancestry, checks, tag-version, sign, tag-signed, verify-signed\]' "$RELEASE"
+  grep -q 'needs: \[main-ancestry, checks, tag-version, sign, tag-signed, verify-signed, installers, sign-msi\]' "$RELEASE"
   grep -q "needs.verify-signed.result != 'failure'" "$RELEASE"
   grep -q "needs.tag-signed.result == 'success' && needs.verify-signed.result == 'success'" "$RELEASE"
 }
@@ -69,7 +69,7 @@ setup() {
 }
 
 @test "every job after the skippable jobs has a status function in its if" {
-  for job in sign tag-signed verify-signed publish bump-marketplace-ref post-release-install; do
+  for job in sign tag-signed verify-signed installers sign-msi publish bump-marketplace-ref post-release-install; do
     block="$(awk -v j="  $job:" '$0==j{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
     echo "$block" | grep -q '^    if: \${{ !cancelled() && ' || { echo "job $job has no status function in its if"; return 1; }
   done
@@ -83,8 +83,8 @@ setup() {
 }
 
 @test "the signature checks of the release get the expected thumbprint from CODE_SIGNING_THUMBPRINT" {
-  [ "$(grep -c 'Test-AuthenticodeSignatures.ps1 .* -ExpectedThumbprint \$env:CODE_SIGNING_THUMBPRINT' "$RELEASE")" -eq 2 ]
-  [ "$(grep -c 'CODE_SIGNING_THUMBPRINT: \${{ vars.CODE_SIGNING_THUMBPRINT }}' "$RELEASE")" -eq 3 ]
+  [ "$(grep -c 'Test-AuthenticodeSignatures.ps1 .* -ExpectedThumbprint \$env:CODE_SIGNING_THUMBPRINT' "$RELEASE")" -eq 3 ]
+  [ "$(grep -c 'CODE_SIGNING_THUMBPRINT: \${{ vars.CODE_SIGNING_THUMBPRINT }}' "$RELEASE")" -eq 4 ]
 }
 
 @test "bump-marketplace-ref opens the pull request with a pull request app token, not the tag app, in a tag-only environment" {
@@ -110,8 +110,27 @@ setup() {
   echo "$job" | grep -q 'install-and-check.sh .* "\$SIGNED"'
 }
 
-@test "copilot-e2e gives the Copilot token only to the two steps that run the scenarios" {
+@test "copilot-e2e and installers-copilot-e2e give the Copilot token only to the three steps that run the scenarios" {
   run ! grep -q '^      COPILOT_E2E_TOKEN:' "$CI"
-  [ "$(grep -c 'COPILOT_E2E_TOKEN: ' "$CI")" -eq 2 ]
+  [ "$(grep -c 'COPILOT_E2E_TOKEN: ' "$CI")" -eq 3 ]
   grep -q 'default: "1.0.126"' "$CI"
+}
+
+@test "installers builds the MSI and the PKG from the tag after tag-signed, and publish needs it and attaches both" {
+  job="$(awk '/^  installers:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q 'needs: \[main-ancestry, checks, tag-version, tag-signed, verify-signed\]' <<<"$job"
+  grep -q 'ref: refs/tags/\${{ github.ref_name }}' <<<"$job"
+  grep -q 'Build-Msi.ps1' <<<"$job"
+  grep -q 'build-pkg.sh' <<<"$job"
+  publish="$(awk '/^  publish:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q 'gh release create .* "\${files\[@\]}"' <<<"$publish"
+  grep -q "needs.installers.result == 'success'" "$RELEASE"
+}
+
+@test "only the MSI and the .ps1 files are checked for Authenticode signatures, the PKG is not" {
+  job="$(awk '/^  sign-msi:/{f=1;next} /^  [a-z-]+:$/{f=0} f' "$RELEASE")"
+  grep -q "Test-AuthenticodeSignatures.ps1 .* -Filter '\*.msi'" <<<"$job"
+  grep -q 'environment: code-signing' <<<"$job"
+  run ! grep -q '\.pkg' <<<"$job"
+  [ "$(grep -v '^#' "$RELEASE" | grep -c -- "-Filter '")" -eq 1 ]
 }
