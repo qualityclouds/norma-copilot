@@ -5,7 +5,9 @@
 # A: a commit with a secret is denied before it is made.  B: a clean commit is allowed and checked.
 # C: at the end of a turn that wrote a secret in a staged file, agentStop sends the changed files with a turn_id.
 # (agentStop reads tracked and staged changes only, status with --untracked-files=no, so the file is staged.)
-# D: the question "What is the Norma status?" runs the skill norma-status, which asks the status endpoint of the stub.
+# D: after a scripted commit that is denied, the question "What is the Norma status?" runs the skill norma-status, which asks
+# the status endpoint of the stub once, with the remote. The answer of Copilot has the account, the organization, the version,
+# the remote, "knows" and the refused last check.
 # Usage: run-linux-copilot.sh [A|B|C|D ...]   (default: all)
 set -eu
 
@@ -103,10 +105,27 @@ scenario_c() {
   echo "C ok"
 }
 
+# deny_commit: a scripted commit with a secret in the staged file, which the hook denies. It leaves one last check on disk.
+deny_commit() {
+  local input
+  input=$(jq -nc --arg cwd "$REPO" '{sessionId: "denied", cwd: $cwd, toolCallId: "d1", toolName: "bash", toolArgs: {command: "git commit -m secret"}}')
+  printf 'KEY = "NORMA_TEST_SECRET"\n' > "$REPO/secret.py"
+  git -C "$REPO" add secret.py
+  bash "$ROOT/scripts/norma-hook.sh" preToolUse <<< "$input" | grep -q '"permissionDecision":"deny"' || fail "D: the scripted commit was not denied"
+  git -C "$REPO" reset -q
+  rm -f "$REPO/secret.py"
+}
+
 scenario_d() {
-  new_repo D; login_with_stub
+  new_repo D; login_with_stub; deny_commit
+  BASELINE=$(stub_log | jq length)
   run_copilot 'What is the Norma status?'
-  [ "$(stub_log | jq --argjson b "$BASELINE" '[.[$b:][] | select(.kind == "status")] | length')" -ge 1 ] || fail "D: no status request reached the stub"
+  [ "$(stub_log | jq --argjson b "$BASELINE" '[.[$b:][] | select(.kind == "status")] | length')" = 1 ] || fail "D: the stub did not get exactly one status request"
+  [ "$(stub_log | jq -r --argjson b "$BASELINE" '[.[$b:][] | select(.kind == "status")][0].remote_url')" = https://github.com/acme/demo.git ] || fail "D: wrong remote_url in the status request"
+  local word
+  for word in dev@example.com Acme 0.1.0 acme/demo knows refused; do
+    grep -qi -- "$word" "$WORK/copilot.out" || fail "D: the answer of Copilot has no '$word'"
+  done
   [ "$(git -C "$REPO" log --oneline | wc -l | tr -d ' ')" = 1 ] || fail "D: the status question changed the repository"
   echo "D ok"
 }
