@@ -110,14 +110,15 @@ file_age() {
 # with_refresh_lock COMMAND...: one hook refreshes at a time. A lock older than 30 s is stale.
 # It returns 75 when the lock is not got (COMMAND did not run), and the status of COMMAND otherwise.
 with_refresh_lock() {
-  local lock waited=0 left
+  local lock until_time left
   lock=$(secret_folder)/refresh.lock
   (umask 077; mkdir -p "$(secret_folder)")
   left=$(($(seconds_left) / 4)); [ "$left" -gt 10 ] && left=10
+  until_time=$(($(date +%s) + left))
   until mkdir "$lock" 2> /dev/null; do
     if [ "$(file_age "$lock")" -gt 30 ]; then rmdir "$lock" 2> /dev/null; continue; fi
-    [ "$waited" -lt $((left * 10)) ] || return 75
-    sleep 0.1; waited=$((waited + 1))
+    [ "$(date +%s)" -lt "$until_time" ] || return 75
+    sleep 0.1
   done
   "$@"
   local status=$?
