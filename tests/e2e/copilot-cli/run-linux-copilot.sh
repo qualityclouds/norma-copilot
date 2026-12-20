@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # E2E with the real Copilot CLI on Linux and macOS: the plugin is installed from a local marketplace and Copilot
-# runs three scenarios against the stub of the Norma endpoint. It needs the Copilot CLI on the PATH and a token
+# runs four scenarios against the stub of the Norma endpoint. It needs the Copilot CLI on the PATH and a token
 # in COPILOT_E2E_TOKEN (a GitHub token that may use Copilot). Without the token it prints a message and exits 0.
 # A: a commit with a secret is denied before it is made.  B: a clean commit is allowed and checked.
 # C: at the end of a turn that wrote a secret in a staged file, agentStop sends the changed files with a turn_id.
 # (agentStop reads tracked and staged changes only, status with --untracked-files=no, so the file is staged.)
-# Usage: run-linux-copilot.sh [A|B|C ...]   (default: all)
+# D: the question "What is the Norma status?" runs the skill norma-status, which asks the status endpoint of the stub.
+# Usage: run-linux-copilot.sh [A|B|C|D ...]   (default: all)
 set -eu
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -102,13 +103,21 @@ scenario_c() {
   echo "C ok"
 }
 
+scenario_d() {
+  new_repo D; login_with_stub
+  run_copilot 'What is the Norma status?'
+  [ "$(stub_log | jq --argjson b "$BASELINE" '[.[$b:][] | select(.kind == "status")] | length')" -ge 1 ] || fail "D: no status request reached the stub"
+  [ "$(git -C "$REPO" log --oneline | wc -l | tr -d ' ')" = 1 ] || fail "D: the status question changed the repository"
+  echo "D ok"
+}
+
 main() {
   if [ -z "${COPILOT_E2E_TOKEN:-}" ]; then echo "copilot-e2e: COPILOT_E2E_TOKEN is not set, nothing to run"; exit 0; fi
   command -v copilot > /dev/null || fail "the copilot CLI is not on the PATH"
   start_stub
   install_plugin
   local scenario
-  for scenario in "${@:-A B C}"; do
+  for scenario in "${@:-A B C D}"; do
     for s in $scenario; do "scenario_$(printf '%s' "$s" | tr '[:upper:]' '[:lower:]')"; stub_control reset; done
   done
 }

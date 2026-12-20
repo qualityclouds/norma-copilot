@@ -51,8 +51,8 @@ job_block() { awk -v job="$1" '$0 == "  " job ":" {found = 1; next} /^  [a-z0-9-
   grep -q "if: github.event_name == 'workflow_dispatch'" <<< "$job"
   grep -q 'continue-on-error: true' <<< "$job"
   grep -q 'os: \[macos-latest, ubuntu-latest, windows-latest\]' <<< "$job"
-  grep -q 'run-linux-copilot.sh A B C' <<< "$job"
-  grep -q 'Invoke-CopilotE2E.ps1 -Scenario A, B, C' <<< "$job"
+  grep -q 'run-linux-copilot.sh A B C D' <<< "$job"
+  grep -q 'Invoke-CopilotE2E.ps1 -Scenario A, B, C, D' <<< "$job"
   [ "$(grep -c 'tests/e2e/copilot-cli' "$CI")" -eq 2 ]
 }
 

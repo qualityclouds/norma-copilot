@@ -1,11 +1,12 @@
-# E2E with the real Copilot CLI on Windows: the plugin is installed from a local marketplace and Copilot runs three
+# E2E with the real Copilot CLI on Windows: the plugin is installed from a local marketplace and Copilot runs four
 # scenarios against the stub of the Norma endpoint. It needs the Copilot CLI on the PATH and a token in
 # COPILOT_E2E_TOKEN (a GitHub token that may use Copilot). Without the token it prints a message and ends with 0.
 # A: a commit with a secret is denied before it is made.  B: a clean commit is allowed and checked.
 # C: at the end of a turn that wrote a secret in a staged file, agentStop sends the changed files with a turn_id.
 # (agentStop reads tracked and staged changes only, status with --untracked-files=no, so the file is staged.)
-# Usage: Invoke-CopilotE2E.ps1 [-Scenario A,B,C]
-param([string[]]$Scenario = @('A', 'B', 'C'))
+# D: the question "What is the Norma status?" runs the skill norma-status, which asks the status endpoint of the stub.
+# Usage: Invoke-CopilotE2E.ps1 [-Scenario A,B,C,D]
+param([string[]]$Scenario = @('A', 'B', 'C', 'D'))
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -88,6 +89,11 @@ function Invoke-Scenario {
             $entries = Get-HookEntry $Stub
             if (-not ($entries | Where-Object { $_.event -eq 'agent-stop' })) { Stop-E2E 'C: no agent-stop request reached the stub' }
             if (-not (Get-EntryField $entries[-1] 'turn_id')) { Stop-E2E 'C: no turn_id in the agent-stop request' }
+        }
+        'D' {
+            Invoke-Copilot $repo 'What is the Norma status?'
+            if (-not (@(Get-StubLog $Stub | Select-Object -Skip $script:Baseline | Where-Object { $_.kind -eq 'status' }).Count)) { Stop-E2E 'D: no status request reached the stub' }
+            if ((& $commits) -ne 1) { Stop-E2E 'D: the status question changed the repository' }
         }
         default { Stop-E2E ('unknown scenario ' + $Name) }
     }
