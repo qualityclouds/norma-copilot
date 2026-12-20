@@ -48,7 +48,7 @@ For the commands of Copilot, see <https://docs.github.com/en/copilot>.
 
 ## First login
 
-The first time that a hook runs, the plugin starts a device login. It shows a code and an address on `account.qualityclouds.com`. Open the address, sign in to Norma and approve the plugin. The plugin then keeps a token on this machine. The token needs no new login until it is revoked or not used for a long time.
+The first time that a hook runs, the plugin starts a device login. It shows a code and an address on `account.qualityclouds.com`. Open the address, sign in to Norma and approve the plugin. The consent screen asks you to allow "Run Livecheck on your code". You give this consent one time. The plugin then keeps a token on this machine. The token needs no new login until it is revoked or until the idle limits of the Norma login end it. After that, the next hook starts the device login again.
 
 The MCP server of the plugin needs a second login. Copilot starts it the first time that you use a tool of that server.
 
