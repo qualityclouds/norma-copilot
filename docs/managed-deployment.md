@@ -36,10 +36,14 @@ The names below are checked against an installed VS Code with `tests/e2e/vscode/
 were not confirmed against the Copilot and VS Code documentation when this page was written: run the check on the VS
 Code version of your machines before you rely on a name.
 
-- Name: `strictKnownMarketplaces` - Copilot managed settings. Allows only the listed marketplaces, so a developer cannot add another source of plugins.
+- Name: `strictKnownMarketplaces` - Copilot managed settings. Allows only the listed marketplaces, so a developer cannot add another source of plugins. The list must include `awesome-copilot`.
 - Name: `disableAllHooks` - Copilot managed settings. Leave it unset. With it set to true Copilot runs no hook at all, including the policy file, and Norma is off.
 - Name: `ChatEnabledPlugins` - VS Code policy. Controls which plugins the chat may use.
 - Name: `vscode.temporaryAllowLocalHarness` - set it to `false` so VS Code does not run a local harness outside the policy.
+
+To turn the Norma plugin on for every developer, add this block to the Copilot managed settings. The plugin comes from the `awesome-copilot` marketplace, so `strictKnownMarketplaces` must list `awesome-copilot`. Without it Copilot refuses the marketplace and the plugin does not load.
+
+    { "enabledPlugins": { "norma@awesome-copilot": true } }
 
 ## PowerShell policy and the certificate
 
