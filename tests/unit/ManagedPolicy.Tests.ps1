@@ -10,12 +10,15 @@ BeforeAll {
     [void][System.IO.Directory]::CreateDirectory($Folder)
     $script:PolicyFile = Join-Path $Folder 'norma.json'
     function Get-NormaPolicyFilePath { return $script:PolicyFile }
+    $script:Runtime = Join-Path $Folder 'runtime'
+    [void][System.IO.Directory]::CreateDirectory((Join-Path $Runtime 'scripts'))
+    function Get-NormaManagedInstallFolder { return $script:Runtime }
     function Clear-NormaHookInput { $script:InputDrained = $true }
     function Read-NormaHookInput { $script:InputRead = $true; return New-Object PSObject }
     function Get-NormaContext { param($HookEvent, $HookInput) return @{ HookEvent = $HookEvent } }
     function Invoke-NormaPreToolUse { param($Context) $script:HandlerCalled = $true; return @('HANDLER') }
-    function Get-NormaFileOwnerSid { param([string]$Path) return $script:FakeOwner }
-    function Get-NormaUntrustedWriterSid { param([string]$Path) return @($script:FakeWriters) }
+    function Get-NormaFileOwnerSid { param([string]$Path) if ($script:OwnerOf.ContainsKey($Path)) { return $script:OwnerOf[$Path] } return $script:FakeOwner }
+    function Get-NormaUntrustedWriterSid { param([string]$Path) if ($script:WritersOf.ContainsKey($Path)) { return @($script:WritersOf[$Path]) } return @($script:FakeWriters) }
     function Test-NormaReparsePoint { param([string]$Path) return $script:FakeLink }
     # Every function of NormaApi.ps1 that opens a connection or sends a request records the call.
     foreach ($name in 'Initialize-NormaHttp', 'Get-NormaHttpClient', 'Invoke-NormaForm', 'Send-NormaHookBatch', 'Receive-NormaBatchAnswer', 'Invoke-NormaBatchList', 'Invoke-NormaStatusRequest', 'Get-NormaServerLine') {
@@ -31,6 +34,7 @@ Describe 'the plugin copy' {
     BeforeEach {
         $script:HandlerCalled = $false; $script:InputDrained = $false; $script:InputRead = $false; $script:NetworkCalls = @()
         $script:FakeOwner = 'S-1-5-18'; $script:FakeWriters = @(); $script:FakeLink = $false
+        $script:OwnerOf = @{}; $script:WritersOf = @{}
         $script:NormaCopy = ''
         Remove-Item -LiteralPath $PolicyFile -Force -ErrorAction SilentlyContinue
     }
@@ -101,6 +105,29 @@ Describe 'the plugin copy' {
         (Invoke-NormaHook -HookEvent 'preToolUse') | Should -BeExactly 'HANDLER'
     }
 
+    It 'runs the handler when a standard user owns a folder above the policy file' {
+        Set-Content -LiteralPath $PolicyFile -Value '{}'
+        $parent = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($PolicyFile))
+        $script:OwnerOf[$parent] = 'S-1-5-21-1-2-3-1001'
+        (Invoke-NormaHook -HookEvent 'preToolUse') | Should -BeExactly 'HANDLER'
+        $script:OwnerOf = @{}
+        (Invoke-NormaHook -HookEvent 'preToolUse') | Should -BeExactly '{}'
+    }
+
+    It 'runs the handler when a standard user may write the runtime folder or its scripts folder' {
+        Set-Content -LiteralPath $PolicyFile -Value '{}'
+        foreach ($item in @($Runtime, (Join-Path $Runtime 'scripts'))) {
+            $script:WritersOf = @{ $item = @('S-1-5-32-545') }
+            (Invoke-NormaHook -HookEvent 'preToolUse') | Should -BeExactly 'HANDLER'
+        }
+    }
+
+    It 'runs the handler when the runtime folder is missing' {
+        Set-Content -LiteralPath $PolicyFile -Value '{}'
+        $script:Runtime = Join-Path $Folder 'no-runtime'
+        try { (Invoke-NormaHook -HookEvent 'preToolUse') | Should -BeExactly 'HANDLER' } finally { $script:Runtime = Join-Path $Folder 'runtime' }
+    }
+
     It 'never stands down for status' {
         Set-Content -LiteralPath $PolicyFile -Value '{}'
         Test-NormaPluginStandsDown '' 'status' $PolicyFile | Should -BeFalse
@@ -111,6 +138,7 @@ Describe 'the policy copy' {
     BeforeEach {
         $script:HandlerCalled = $false
         $script:FakeOwner = 'S-1-5-18'; $script:FakeWriters = @(); $script:FakeLink = $false
+        $script:OwnerOf = @{}; $script:WritersOf = @{}
         $script:NormaCopy = 'policy'
         Set-Content -LiteralPath $PolicyFile -Value '{}'
     }
@@ -144,6 +172,7 @@ Describe 'the policy copy' {
 
 Describe 'Invoke-NormaStatus with a managed install' {
     BeforeAll {
+        function Get-NormaManagedInstallFolder { return 'C:\ProgramData\Norma\copilot' }
         function Get-NormaServerLine { param($Config, $RemoteUrl) $script:ServerIssuer = $Config.Issuer; return 'Norma server: S' }
         function Get-NormaRepository { param($Cwd) return $null }
         function Read-NormaCredential { param($Issuer) return $null }

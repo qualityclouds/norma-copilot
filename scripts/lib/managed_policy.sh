@@ -8,13 +8,21 @@ policy_file_path() { printf '%s' '/etc/github-copilot/policy.d/norma.json'; }
 
 managed_install_folder() { printf '%s' '/Library/Application Support/Norma/copilot'; }
 
-# trusted_policy_file FILE: the file and its two folders are no links, root owns them and no group or world may write.
+# trusted_item PATH: no link, root owns it and no group or world may write.
+trusted_item() {
+  [ ! -L "$1" ] || return 1
+  [ -n "$(find "$1" -prune -user 0 ! -perm -020 ! -perm -002 2> /dev/null)" ] || return 1
+}
+
+# trusted_policy_file FILE: the file, its two folders and the runtime folder that the policy commands run (with its
+# scripts folder and the folder above it) are all trusted items. A user who changes one of them changes what runs.
 trusted_policy_file() {
-  local item
+  local item runtime
   [ -f "$1" ] || return 1
-  for item in "$1" "$(dirname "$1")" "$(dirname "$(dirname "$1")")"; do
-    [ ! -L "$item" ] || return 1
-    [ -n "$(find "$item" -prune -user 0 ! -perm -020 ! -perm -002 2> /dev/null)" ] || return 1
+  runtime=$(managed_install_folder)
+  for item in "$1" "$(dirname "$1")" "$(dirname "$(dirname "$1")")" "$(dirname "$runtime")" "$runtime" "$runtime/scripts"; do
+    [ -e "$item" ] || return 1
+    trusted_item "$item" || return 1
   done
 }
 

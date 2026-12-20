@@ -7,16 +7,22 @@ BeforeAll {
     $script:PolicyFolder = 'C:\ProgramData\GitHub\Copilot\policy.d'
     $script:PolicyFile = Join-Path $PolicyFolder 'norma.json'
     $script:KeepGitHub = Test-Path 'C:\ProgramData\GitHub'
+    $script:KeepNorma = Test-Path 'C:\ProgramData\Norma'
+    # The trust check looks at the policy file, the three folders above it and the runtime folder with its scripts folder.
+    $script:LockedFolders = @('C:\ProgramData\GitHub', 'C:\ProgramData\GitHub\Copilot', $PolicyFolder, 'C:\ProgramData\Norma', 'C:\ProgramData\Norma\copilot', 'C:\ProgramData\Norma\copilot\scripts')
 
     function Install-TestPolicyFile {
-        [void][System.IO.Directory]::CreateDirectory($PolicyFolder)
-        & icacls.exe $PolicyFolder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        foreach ($folder in $LockedFolders) {
+            [void][System.IO.Directory]::CreateDirectory($folder)
+            & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        }
         [System.IO.File]::WriteAllText($PolicyFile, '{"version":1}', (New-Object System.Text.UTF8Encoding($false)))
     }
 
     function Remove-TestPolicyFile {
         Remove-Item -LiteralPath $PolicyFile -Force -ErrorAction SilentlyContinue
         if (-not $KeepGitHub) { Remove-Item -LiteralPath 'C:\ProgramData\GitHub' -Recurse -Force -ErrorAction SilentlyContinue }
+        if (-not $KeepNorma) { Remove-Item -LiteralPath 'C:\ProgramData\Norma' -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     # The policy copy reads the config of its own folder: a copy of the scripts with the config pointed at the stub.

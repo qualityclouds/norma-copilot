@@ -17,6 +17,9 @@ setup() {
   printf '{}' > "$FILE"
   chmod 644 "$FILE"
   policy_file_path() { printf '%s' "$FILE"; }
+  mkdir -p "$DIR/runtime/scripts"
+  chmod 755 "$DIR/runtime" "$DIR/runtime/scripts"
+  managed_install_folder() { printf '%s' "$DIR/runtime"; }
   HANDLER_CALLED=0
   handle_pre_tool_use() { HANDLER_CALLED=1; printf 'HANDLER\n'; }
   read_config() { :; }
@@ -53,6 +56,36 @@ teardown() {
 
 @test "a policy file in a folder that anyone may write is not trusted" {
   chmod 777 "$DIR/etc/policy.d"
+  run trusted_policy_file "$FILE"
+  [ "$status" -ne 0 ]
+}
+
+@test "a policy file with a folder above it that another user owns is not trusted" {
+  chown 1000 "$DIR/etc"
+  run trusted_policy_file "$FILE"
+  [ "$status" -ne 0 ]
+}
+
+@test "a runtime folder that anyone may write is not trusted" {
+  chmod 777 "$DIR/runtime"
+  run trusted_policy_file "$FILE"
+  [ "$status" -ne 0 ]
+}
+
+@test "a scripts folder that another user owns is not trusted" {
+  chown 1000 "$DIR/runtime/scripts"
+  run trusted_policy_file "$FILE"
+  [ "$status" -ne 0 ]
+}
+
+@test "the folder above the runtime folder that the group may write is not trusted" {
+  chmod 775 "$DIR"
+  run trusted_policy_file "$FILE"
+  [ "$status" -ne 0 ]
+}
+
+@test "a missing runtime folder is not trusted" {
+  rm -rf "$DIR/runtime"
   run trusted_policy_file "$FILE"
   [ "$status" -ne 0 ]
 }
@@ -130,7 +163,8 @@ teardown() {
 }
 
 @test "the managed status line names the managed version and folder" {
-  mkdir -p "$DIR/install/config"
+  mkdir -p "$DIR/install/config" "$DIR/install/scripts"
+  chmod 755 "$DIR/install" "$DIR/install/scripts"
   printf '{"api_base":"https://m.example.test","issuer":"https://m.example.test/realms/m","client_id":"c"}' > "$DIR/install/config/norma.json"
   printf '{"version":"9.9.9"}' > "$DIR/install/plugin.json"
   managed_install_folder() { printf '%s' "$DIR/install"; }

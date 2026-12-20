@@ -144,6 +144,7 @@ Describe 'the time of the plugin copy against the QSA-2921 baseline' -Tag 'Perfo
         $script:PolicyFolder = 'C:\ProgramData\GitHub\Copilot\policy.d'
         $script:PolicyFile = Join-Path $PolicyFolder 'norma.json'
         $script:KeepGitHub = Test-Path 'C:\ProgramData\GitHub'
+        $script:KeepNorma = Test-Path 'C:\ProgramData\Norma'
         $script:Baseline = New-BaselineCopy
         $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     }
@@ -158,6 +159,7 @@ Describe 'the time of the plugin copy against the QSA-2921 baseline' -Tag 'Perfo
         Stop-TestStub $script:Stub
         Remove-Item -LiteralPath $PolicyFile -Force -ErrorAction SilentlyContinue
         if (-not $KeepGitHub) { Remove-Item -LiteralPath 'C:\ProgramData\GitHub' -Recurse -Force -ErrorAction SilentlyContinue }
+        if (-not $KeepNorma) { Remove-Item -LiteralPath 'C:\ProgramData\Norma' -Recurse -Force -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $script:Repo -Recurse -Force -ErrorAction SilentlyContinue
     }
 
@@ -178,8 +180,10 @@ Describe 'the time of the plugin copy against the QSA-2921 baseline' -Tag 'Perfo
         if (-not $Baseline) { Set-ItResult -Skipped -Because 'the history has no QSA-2921 commit'; return }
         $large = @{ sessionId = 's1'; cwd = $Repo; toolCallId = 'call-1'; toolName = 'powershell'; toolArgs = @{ command = ('echo ' + ('a' * 1500000)) } }
         $before = Get-MedianSecondsOf $Stub $large $Data 10 $Baseline
-        [void][System.IO.Directory]::CreateDirectory($PolicyFolder)
-        & icacls.exe $PolicyFolder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        foreach ($folder in @('C:\ProgramData\GitHub', 'C:\ProgramData\GitHub\Copilot', $PolicyFolder, 'C:\ProgramData\Norma', 'C:\ProgramData\Norma\copilot', 'C:\ProgramData\Norma\copilot\scripts')) {
+            [void][System.IO.Directory]::CreateDirectory($folder)
+            & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        }
         [System.IO.File]::WriteAllText($PolicyFile, '{"version":1}', (New-Object System.Text.UTF8Encoding($false)))
         $after = Get-MedianSecondsOf $Stub $large $Data 10 $Root
         Write-Host ('baseline: {0:N3} s, stand-down: {1:N3} s' -f $before, $after)

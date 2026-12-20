@@ -45,7 +45,7 @@ function Get-NormaUntrustedWriterSid {
     return @($writers | ForEach-Object { $_.IdentityReference.Value } | Where-Object { -not (Test-NormaAdminOwner $_) })
 }
 
-# One item (the policy file, or its folder) is trusted when it is no link, an administrator owns it and no one else may change it.
+# One item (a file or a folder of the chain) is trusted when it is no link, an administrator owns it and no one else may change it.
 function Test-NormaTrustedItem {
     param([string]$Path)
     if (Test-NormaReparsePoint $Path) { return $false }
@@ -53,12 +53,29 @@ function Test-NormaTrustedItem {
     return (@(Get-NormaUntrustedWriterSid $Path).Count -eq 0)
 }
 
+# Everything that a user could replace to change what the policy hooks run: the policy file and the three folders above
+# it (policy.d, Copilot, GitHub), and the runtime folder that the policy commands start, with its scripts folder.
+function Get-NormaPolicyTrustChain {
+    param([string]$PolicyFile)
+    $chain = @($PolicyFile)
+    $folder = [System.IO.Path]::GetDirectoryName($PolicyFile)
+    foreach ($level in 1..3) {
+        $chain += $folder
+        $folder = [System.IO.Path]::GetDirectoryName($folder)
+    }
+    $runtime = Get-NormaManagedInstallFolder
+    return @($chain + $runtime + (Join-Path $runtime 'scripts'))
+}
+
 function Test-NormaTrustedPolicyFile {
     param([string]$PolicyFile)
     try {
         if (-not [System.IO.File]::Exists($PolicyFile)) { return $false }
-        if (-not (Test-NormaTrustedItem $PolicyFile)) { return $false }
-        return (Test-NormaTrustedItem ([System.IO.Path]::GetDirectoryName($PolicyFile)))
+        foreach ($item in (Get-NormaPolicyTrustChain $PolicyFile)) {
+            if (-not [System.IO.Directory]::Exists($item) -and -not [System.IO.File]::Exists($item)) { return $false }
+            if (-not (Test-NormaTrustedItem $item)) { return $false }
+        }
+        return $true
     } catch {
         return $false
     }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2016
 # Integration tests of the managed install on Linux: the plugin copy and the policy copy of norma-hook.sh against the stub.
-# They run as root in a container: root writes the real /etc/github-copilot/policy.d/norma.json and the install folder,
-# and the hooks run as the user "nobody", like the hooks of a developer. Outside a root container they are skipped.
+# They run as root in a container: root writes the real /etc/github-copilot/policy.d/norma.json and the runtime folder at
+# its literal macOS path (the trust check of the policy file looks at that folder), and the hooks run as the user
+# "nobody", like the hooks of a developer. Outside a root container they are skipped.
 
 # shellcheck source=helpers/repo.sh
 load helpers/repo.sh
@@ -14,7 +15,8 @@ setup() {
   command -v setpriv > /dev/null || skip "needs setpriv"
   start_stub
   REPO=$(make_repo)
-  INSTALL=$BATS_TEST_TMPDIR/install
+  INSTALL='/Library/Application Support/Norma/copilot'
+  rm -rf '/Library/Application Support/Norma'
   mkdir -p "$INSTALL/config"
   cp -R "$REPO_ROOT_DIR/scripts" "$INSTALL/scripts"
   cp "$REPO_ROOT_DIR/plugin.json" "$INSTALL/plugin.json"
@@ -29,7 +31,7 @@ setup() {
 
 teardown() {
   stop_stub
-  rm -rf /etc/github-copilot
+  rm -rf /etc/github-copilot '/Library/Application Support/Norma'
 }
 
 install_policy_file() {
