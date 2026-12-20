@@ -12,7 +12,7 @@ function Get-NormaLastCheckPath {
 
 # Invoke-NormaCheck calls it when it starts to check a repository. A path that makes no check (no remote, a refused
 # tool, a split commit) leaves no marker.
-function Set-NormaLastCheckMarker {
+function Write-NormaLastCheckMarker {
     param($Context)
     $script:NormaLastCheckMarker = @{ Event = $Context.HookEvent; ApiBase = $Context.Config.ApiBase; Remote = [string]$Context.Repository.RemoteUrl }
 }
@@ -53,7 +53,7 @@ function Save-NormaLastCheck {
     param([string[]]$Lines)
     $marker = $script:NormaLastCheckMarker
     if (-not $marker -or -not $marker.Remote) { return }
-    Write-NormaLastCheck (Get-NormaLastCheckPath $marker.ApiBase $marker.Remote) $marker (Get-NormaLastCheckSummary $Lines)
+    Write-NormaLastCheck -Path (Get-NormaLastCheckPath $marker.ApiBase $marker.Remote) -Marker $marker -Summary (Get-NormaLastCheckSummary $Lines)
 }
 
 function Get-NormaLastCheckValue {

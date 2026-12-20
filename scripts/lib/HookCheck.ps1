@@ -28,7 +28,7 @@ function Resolve-NormaTokenFailure {
 
 function Invoke-NormaCheck {
     param($Context, $Files, [string]$Endpoint)
-    Set-NormaLastCheckMarker $Context
+    Write-NormaLastCheckMarker $Context
     $access = Get-NormaAccessToken $Context.Config
     if (-not $access.Token) { return (Resolve-NormaTokenFailure -Context $Context -Access $access -FileCount $Files.Count) }
     $Context.Token = $access.Token
