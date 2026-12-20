@@ -12,7 +12,7 @@ if [ "$#" -eq 0 ]; then set -- -r tests/unit tests/integration; fi
 # MSYS_NO_PATHCONV keeps Git Bash on Windows from rewriting the container paths.
 MSYS_NO_PATHCONV=1 docker run --rm --name "${COMPOSE_PROJECT_NAME}-run-$$" \
   -v "$ROOT:/code:ro" -w /code --entrypoint sh "$IMAGE" -c \
-  'apk add --no-cache git curl python3 jq coreutils nodejs > /dev/null \
+  'apk add --no-cache git curl python3 jq coreutils nodejs setpriv > /dev/null \
    && mkdir /work && tar -cf - --exclude=.git . | tar -xf - -C /work && cd /work \
    && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -q -m snapshot \
    && exec bats "$@"' sh "$@"

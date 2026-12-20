@@ -26,6 +26,7 @@ run_event() {
   local handler
   handler=$(event_handler "$1")
   if [ -z "$handler" ]; then printf '{}\n'; return 0; fi
+  if plugin_stands_down "${NORMA_COPY:-}" "$1"; then cat > /dev/null; printf '{}\n'; return 0; fi
   NORMA_DEADLINE=$(($(date +%s) + 52))
   NORMA_EVENT=$1
   read_config
@@ -151,6 +152,7 @@ finish_check() {
 
 handle_status() {
   local server login remote=none url=''
+  managed_status_line || true
   if repository "$NORMA_CWD" && [ -n "$NORMA_REMOTE" ]; then remote=$NORMA_REMOTE; url=$NORMA_REMOTE; fi
   server=$(status_server_line "$url")
   login='not logged in'; [ -z "$(read_credential "$NORMA_ISSUER")" ] || login='logged in'

@@ -22,6 +22,7 @@ function Invoke-NormaHook {
     param([string]$HookEvent)
     $handler = $script:NormaHandlers[$HookEvent]
     if (-not $handler) { return @('{}') }
+    if (Test-NormaPluginStandsDown $script:NormaCopy $HookEvent (Get-NormaPolicyFilePath)) { Clear-NormaHookInput; return @('{}') }
     $script:NormaDeadline = [datetime]::UtcNow.AddSeconds(52)
     $hookInput = if ($HookEvent -eq 'status') { New-Object PSObject } else { Read-NormaHookInput }
     $context = Get-NormaContext $HookEvent $hookInput

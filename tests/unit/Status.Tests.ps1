@@ -2,6 +2,8 @@
 BeforeAll {
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     . (Join-Path $Root 'scripts\lib\HookCheck.ps1')
+    . (Join-Path $Root 'scripts\lib\ManagedPolicy.ps1')
+    function Test-NormaTrustedPolicyFile { param($PolicyFile) return $false }
     function Get-NormaServerLine { param($Config, $RemoteUrl) $script:ServerRemote = $RemoteUrl; return 'Norma server: SERVER-LINE' }
     function Get-NormaRepository { param($Cwd) return $script:FakeRemote }
     function Read-NormaCredential { param($Issuer) return $script:FakeCredential }

@@ -1,9 +1,11 @@
-# Entry point of the Norma hooks for Windows PowerShell 5.1: norma-hook.ps1 <event>.
+# Entry point of the Norma hooks for Windows PowerShell 5.1: norma-hook.ps1 <event> [policy].
+# The second argument is "policy" in the commands of the managed policy hook file, and empty in the plugin.
 # It catches every error, prints exactly one final JSON object and always exits 0 (D14b).
-param([string]$HookEvent)
+param([string]$HookEvent, [string]$Copy)
 
 $ErrorActionPreference = 'Stop'
 $script:NormaRoot = Split-Path -Parent $PSScriptRoot
+$script:NormaCopy = $Copy
 $script:NormaCrashAnswer = $null
 $script:NormaLastError = $null
 $output = @()
