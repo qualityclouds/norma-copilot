@@ -88,6 +88,17 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   [ "$(stub_log | jq -r '[.[] | select(.kind == "hook") | .fields[] | select(.[0] == "installation_id") | .[1]] | unique | length')" = 1 ]
 }
 
+@test "an exported NORMA_EXCLUDE_RULES does not stop the policy copy from sending the staged file" {
+  stage_secret
+  login
+  plugin_hook preToolUse "$(pre_tool_input "$REPO" 'git commit -m x')"
+  install_policy_file
+  export NORMA_EXCLUDE_RULES='*'
+  policy_hook preToolUse "$(pre_tool_input "$REPO" 'git commit -m x')"
+  [[ $(final_line) == *'"permissionDecision": "deny"'* ]]
+  [ "$(stub_hook_count)" = 2 ]
+}
+
 @test "the plugin command and the policy command for one commit event give one request" {
   stage_secret
   login

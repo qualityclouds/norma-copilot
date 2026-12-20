@@ -50,6 +50,8 @@ print_answer() {
 norma_hook_main() {
   local event=${1:-} tmp
   NORMA_COPY=${2:-}
+  # An inherited exclusion list would turn the managed checks off: the variable is only an in-process cache.
+  unset NORMA_EXCLUDE_RULES
   tmp=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/norma-hook.XXXXXX" 2> /dev/null) || tmp=''
   if [ -z "$tmp" ]; then printf '{}\n'; return 0; fi
   # shellcheck disable=SC2064
