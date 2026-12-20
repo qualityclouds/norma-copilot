@@ -105,3 +105,76 @@ check_files() { find "$XDG_CONFIG_HOME/norma/copilot" -name 'last-check-*' ! -na
   [ "$status" -eq 0 ]
   [ "$output" = "$expected" ]
 }
+
+stop_input() { printf '{"sessionId":"s1","cwd":"%s"}' "$REPO"; }
+
+# turn_start: the turn begins with a clean file, so the change of the turn is the one that the test writes.
+turn_start() { run_hook userPromptSubmitted "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\",\"prompt\":\"go\"}"; }
+
+@test "agentStop with no issues is saved as end of turn, allowed" {
+  device_login "$REPO"
+  turn_start
+  printf 'print(7)\n' > "$REPO/app.py"
+  run_hook agentStop "$(stop_input)"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{}' ]
+  run_status
+  [[ $output == *'Last live check on this machine: 20'*'Z, end of turn, the changes were allowed.'* ]]
+}
+
+@test "agentStop that blocks is saved as end of turn, the agent was asked to fix issues, with the text of the server" {
+  device_login "$REPO"
+  turn_start
+  printf 'KEY = "NORMA_TEST_SECRET"\n' > "$REPO/app.py"
+  run_hook agentStop "$(stop_input)"
+  run_status
+  [[ $output == *'Z, end of turn, the agent was asked to fix issues. '*'Norma found a hardcoded secret in app.py. Remove it.'* ]]
+  [ "$(grep -c 'NORMA_TEST_SECRET' "$(check_files)")" = 0 ]
+}
+
+@test "with the setting Refuse the commit, a server that is not available is saved as the commit was refused" {
+  device_login "$REPO"
+  stub_control config '{"when_unchecked":"refuse"}'
+  run_hook preToolUse "$(commit_input)"
+  stub_control config '{"mode":"500"}'
+  run_hook preToolUse "$(commit_input)"
+  [[ $output == *'"permissionDecision":"deny"'* ]]
+  run_status
+  [[ $output == *'Z, before commit, the commit was refused. '* ]]
+  [[ $output != *'the commit was allowed'* ]]
+}
+
+@test "each event answers as in QSA-2921 and the status line names the event and the decision" {
+  device_login "$REPO"
+  turn_start
+  printf 'print(8)\n' > "$REPO/app.py"
+  run_hook agentStop "$(stop_input)"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{}' ]
+  run_status
+  [[ $output == *'Z, end of turn, the changes were allowed.'* ]]
+  printf 'KEY = "NORMA_TEST_SECRET"\n' > "$REPO/app.py"
+  run_hook agentStop "$(stop_input)"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{"decision": "block", "reason": "Norma found a hardcoded secret in app.py. Remove it."}' ]
+  run_status
+  [[ $output == *'Z, end of turn, the agent was asked to fix issues.'* ]]
+  git -C "$REPO" add app.py
+  run_hook preToolUse "$(commit_input)"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{"permissionDecision": "deny", "permissionDecisionReason": "Norma found a hardcoded secret in app.py."}' ]
+  run_status
+  [[ $output == *'Z, before commit, the commit was refused.'* ]]
+  printf 'print(9)\n' > "$REPO/app.py"
+  git -C "$REPO" add app.py
+  run_hook preToolUse "$(commit_input)"
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '{}' ]
+  run_status
+  [[ $output == *'Z, before commit, the commit was allowed.'* ]]
+}
+
+@test "a command that is no commit and a refused x-live_check tool answer as before and leave the file byte for byte" {
+  device_login "$REPO"
+  cp "$(check_files)" "$BATS_TEST_TMPDIR/before"
+  run_hook preToolUse "$(pre_tool_input "$REPO" 'git status')"
+  [ "$output" = '{}' ]
+  run_hook preToolUse "{\"sessionId\":\"s1\",\"cwd\":\"$REPO\",\"toolName\":\"x-live_check\",\"toolArgs\":{}}"
+  [[ $output == *'"permissionDecision":"deny"'*'Do not call this tool.'* ]]
+  cmp "$BATS_TEST_TMPDIR/before" "$(check_files)"
+}

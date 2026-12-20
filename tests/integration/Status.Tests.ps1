@@ -16,6 +16,23 @@ BeforeAll {
         [void](Invoke-NormaScript $script:Stub 'preToolUse' $input $script:Data)
     }
 
+    function Invoke-TestHook {
+        param([string]$HookEvent, $InputObject)
+        return (Invoke-NormaScript $script:Stub $HookEvent $InputObject $script:Data @{} $script:Repo)
+    }
+
+    function Get-TestCommitInput {
+        return @{ sessionId = 's1'; cwd = $script:Repo; toolCallId = 'c1'; toolName = 'powershell'; toolArgs = @{ command = 'git commit -m x' } }
+    }
+
+    function Get-TestStatusText {
+        return ((Invoke-NormaScript $script:Stub 'status' @{} $script:Data @{ COPILOT_PLUGIN_DATA = '' } $script:Repo).Output -join "`n")
+    }
+
+    function Get-TestCheckFile {
+        return @(Get-ChildItem -LiteralPath $script:Data -Filter 'last-check-*' -Recurse | Where-Object { $_.Name -notlike '*.tmp*' })
+    }
+
     function Get-StatusRequest {
         return @(Get-StubLog $script:Stub | Where-Object { $_.kind -eq 'status' })
     }
@@ -52,6 +69,67 @@ Describe 'norma-hook.ps1 status' -Tag 'Integration' {
         $file = @(Get-ChildItem -LiteralPath $script:Data -Filter 'last-check-*' -Recurse)
         $file | Should -HaveCount 1
         [System.IO.File]::ReadAllText($file[0].FullName) | Should -Not -Match 'access-|refresh-'
+    }
+
+    It 'prints the local line after a commit that Norma refused' {
+        Enter-TestLogin
+        Set-Content -LiteralPath (Join-Path $script:Repo 'app.py') -Value 'KEY = "NORMA_TEST_SECRET"'
+        Invoke-TestGit $script:Repo @('add', 'app.py')
+        [void](Invoke-TestHook 'preToolUse' (Get-TestCommitInput))
+        $text = Get-TestStatusText
+        $text | Should -BeLike '*Last live check on this machine: 20*Z, before commit, the commit was refused. *Norma found a hardcoded secret in app.py.*'
+        [System.IO.File]::ReadAllText((Get-TestCheckFile)[0].FullName) | Should -Not -Match 'NORMA_TEST_SECRET|access-|refresh-'
+    }
+
+    It 'prints the end of turn lines for an agentStop that is allowed and one that is blocked' {
+        Enter-TestLogin
+        [void](Invoke-TestHook 'userPromptSubmitted' @{ sessionId = 's1'; cwd = $script:Repo; prompt = 'go' })
+        Set-Content -LiteralPath (Join-Path $script:Repo 'app.py') -Value 'print(7)'
+        $answer = Invoke-TestHook 'agentStop' @{ sessionId = 's1'; cwd = $script:Repo }
+        $answer.Output[-1] | Should -Be '{}'
+        Get-TestStatusText | Should -BeLike '*Z, end of turn, the changes were allowed.*'
+        Set-Content -LiteralPath (Join-Path $script:Repo 'app.py') -Value 'KEY = "NORMA_TEST_SECRET"'
+        $answer = Invoke-TestHook 'agentStop' @{ sessionId = 's1'; cwd = $script:Repo }
+        $answer.Output[-1] | Should -Be '{"decision": "block", "reason": "Norma found a hardcoded secret in app.py. Remove it."}'
+        Get-TestStatusText | Should -BeLike '*Z, end of turn, the agent was asked to fix issues. *Norma found a hardcoded secret in app.py. Remove it.*'
+    }
+
+    It 'saves a server that is not available as allowed, and as refused with the setting Refuse the commit' {
+        Enter-TestLogin
+        Invoke-StubControl $script:Stub '/_stub/config' @{ mode = '500' }
+        [void](Invoke-TestHook 'preToolUse' (Get-TestCommitInput))
+        Get-TestStatusText | Should -BeLike '*Z, before commit, the commit was allowed. *'
+        Invoke-StubControl $script:Stub '/_stub/config' @{ mode = 'ok'; when_unchecked = 'refuse' }
+        [void](Invoke-TestHook 'preToolUse' (Get-TestCommitInput))
+        Invoke-StubControl $script:Stub '/_stub/config' @{ mode = '500' }
+        $answer = Invoke-TestHook 'preToolUse' (Get-TestCommitInput)
+        $answer.Output[-1] | Should -BeLike '*"permissionDecision":"deny"*'
+        Get-TestStatusText | Should -BeLike '*Z, before commit, the commit was refused. *'
+    }
+
+    It 'answers a command that is no commit and a refused x-live_check tool as before, and keeps the file byte for byte' {
+        Enter-TestLogin
+        $before = [System.IO.File]::ReadAllBytes((Get-TestCheckFile)[0].FullName)
+        $plain = Invoke-TestHook 'preToolUse' @{ sessionId = 's1'; cwd = $script:Repo; toolCallId = 'c2'; toolName = 'powershell'; toolArgs = @{ command = 'git status' } }
+        $plain.Output[-1] | Should -Be '{}'
+        $refused = Invoke-TestHook 'preToolUse' @{ sessionId = 's1'; cwd = $script:Repo; toolName = 'x-live_check'; toolArgs = @{} }
+        $refused.Output[-1] | Should -BeLike '*"permissionDecision":"deny"*Do not call this tool.*'
+        $after = [System.IO.File]::ReadAllBytes((Get-TestCheckFile)[0].FullName)
+        [System.Convert]::ToBase64String($after) | Should -BeExactly ([System.Convert]::ToBase64String($before))
+    }
+
+    It 'says that the login could not be renewed now while another process holds the refresh lock' {
+        Invoke-StubControl $script:Stub '/_stub/config' @{ expires_in = 1 }
+        Enter-TestLogin
+        Start-Sleep -Seconds 2
+        $folder = Join-Path $script:Data 'Norma\copilot'
+        $lock = New-Object System.IO.FileStream((Join-Path $folder 'refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            $text = (Invoke-TestStatus).Output -join "`n"
+        } finally { $lock.Dispose() }
+        $text | Should -BeLike '*Norma login: logged in*'
+        $text | Should -BeLike '*Norma server: not asked: the login could not be renewed now*'
+        @(Get-StatusRequest) | Should -HaveCount 0
     }
 
     It 'saves nothing for a folder with no remote' {
