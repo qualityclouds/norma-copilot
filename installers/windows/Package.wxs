@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The managed install of Norma for GitHub Copilot on Windows (QSA-2927).
+  It writes two things that only an administrator can change:
+    C:\ProgramData\Norma\copilot                         the runtime (scripts, config, plugin.json, LICENSE)
+    C:\ProgramData\GitHub\Copilot\policy.d\norma.json    the policy hook file that the Copilot runtime reads
+  Every folder of both paths gets the same protected ACL: SYSTEM and Administrators full control, Users read and execute.
+  The parent folders ProgramData\Norma, GitHub and GitHub\Copilot are locked too: a standard user who owned one of them
+  could rename the folder below it and plant a file there (the trust check in ManagedPolicy.ps1 looks at the file and
+  the policy.d folder, and this ACL closes the folders above).
+  The folder components have fixed GUIDs, because a folder as key path cannot use an automatic one.
+  Build with installers/windows/Build-Msi.ps1; it adds RuntimeFiles.wxs, generated from git ls-files.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:iis="http://wixtoolset.org/schemas/v4/wxs/iis">
+  <?define LockSddl = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" ?>
+
+  <Package Name="Norma for GitHub Copilot" Manufacturer="Quality Clouds" Version="$(Version)"
+           UpgradeCode="6f1d3a52-8c1e-4b7a-9d52-3b0a5e2f7c41" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Norma for GitHub Copilot is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="NormaFolder" Name="Norma">
+        <Directory Id="INSTALLFOLDER" Name="copilot" />
+      </Directory>
+      <Directory Id="GitHubFolder" Name="GitHub">
+        <Directory Id="CopilotFolder" Name="Copilot">
+          <Directory Id="PolicyFolder" Name="policy.d" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="LockedFolders">
+      <Component Id="LockNorma" Guid="b97346f5-08e7-4b98-97b3-3f1cba2316c8" Directory="NormaFolder">
+        <CreateFolder><PermissionEx Sddl="$(LockSddl)" /></CreateFolder>
+        <RemoveFolder Id="RemoveNorma" On="uninstall" />
+      </Component>
+      <Component Id="LockGitHub" Guid="4a15724a-660f-4de7-8f37-3268975416ea" Directory="GitHubFolder">
+        <CreateFolder><PermissionEx Sddl="$(LockSddl)" /></CreateFolder>
+        <RemoveFolder Id="RemoveGitHub" On="uninstall" />
+      </Component>
+      <Component Id="LockCopilot" Guid="62715552-6e9b-4530-b930-6561c720d73a" Directory="CopilotFolder">
+        <CreateFolder><PermissionEx Sddl="$(LockSddl)" /></CreateFolder>
+        <RemoveFolder Id="RemoveCopilot" On="uninstall" />
+      </Component>
+      <Component Id="LockInstall" Guid="e665c7cb-1489-45ca-84a5-0a31a5442245" Directory="INSTALLFOLDER">
+        <CreateFolder><PermissionEx Sddl="$(LockSddl)" /></CreateFolder>
+        <RemoveFolder Id="RemoveInstall" On="uninstall" />
+      </Component>
+      <Component Id="LockPolicyFolder" Guid="fa52536a-6bd2-4ab1-a668-528054295210" Directory="PolicyFolder">
+        <CreateFolder><PermissionEx Sddl="$(LockSddl)" /></CreateFolder>
+        <RemoveFolder Id="RemovePolicyFolder" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="PolicyFile">
+      <Component Id="PolicyHookFile" Directory="PolicyFolder">
+        <File Id="NormaPolicyJson" Name="norma.json" Source="$(PolicyFile)" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <?ifdef PublisherCertificate ?>
+    <!-- Variant for AllSigned machines: the Quality Clouds certificate goes to the TrustedPublisher store. -->
+    <ComponentGroup Id="PublisherTrust">
+      <Component Id="TrustedPublisherCertificate" Directory="INSTALLFOLDER">
+        <File Id="PublisherCer" Name="quality-clouds.cer" Source="$(PublisherCertificate)" KeyPath="yes" />
+        <iis:Certificate Id="QualityCloudsPublisher" Name="Quality Clouds" StoreLocation="localMachine"
+                         StoreName="trustedPublisher" Request="no" Overwrite="yes" CertificatePath="[#PublisherCer]" />
+      </Component>
+    </ComponentGroup>
+    <?endif ?>
+
+    <Feature Id="Main" Title="Norma for GitHub Copilot" Level="1">
+      <ComponentGroupRef Id="LockedFolders" />
+      <ComponentGroupRef Id="RuntimeFiles" />
+      <ComponentGroupRef Id="PolicyFile" />
+      <?ifdef PublisherCertificate ?>
+      <ComponentGroupRef Id="PublisherTrust" />
+      <?endif ?>
+    </Feature>
+  </Package>
+</Wix>
