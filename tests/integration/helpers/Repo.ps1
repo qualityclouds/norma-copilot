@@ -48,8 +48,9 @@ function Get-StubLog {
 }
 
 function Invoke-NormaScript {
-    param($Stub, [string]$HookEvent, $InputObject, [string]$DataDir, [hashtable]$ExtraEnv = @{})
-    $script = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\scripts\norma-hook.ps1')).Path
+    param($Stub, [string]$HookEvent, $InputObject, [string]$DataDir, [hashtable]$ExtraEnv = @{}, [string]$ScriptRoot = '')
+    if (-not $ScriptRoot) { $ScriptRoot = Join-Path $PSScriptRoot '..\..\..' }
+    $script = (Resolve-Path (Join-Path $ScriptRoot 'scripts\norma-hook.ps1')).Path
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = 'powershell'
     $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $script + '" ' + $HookEvent

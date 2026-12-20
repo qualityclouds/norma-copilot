@@ -17,6 +17,10 @@ BeforeAll {
     function Get-NormaFileOwnerSid { param([string]$Path) return $script:FakeOwner }
     function Get-NormaUntrustedWriterSid { param([string]$Path) return @($script:FakeWriters) }
     function Test-NormaReparsePoint { param([string]$Path) return $script:FakeLink }
+    # Every function of NormaApi.ps1 that opens a connection or sends a request records the call.
+    foreach ($name in 'Initialize-NormaHttp', 'Get-NormaHttpClient', 'Invoke-NormaForm', 'Send-NormaHookBatch', 'Receive-NormaBatchAnswer', 'Invoke-NormaBatchList', 'Invoke-NormaStatusRequest', 'Get-NormaServerLine') {
+        Set-Item -Path ('function:script:' + $name) -Value ([scriptblock]::Create('$script:NetworkCalls += ''' + $name + ''''))
+    }
 }
 
 AfterAll {
@@ -25,7 +29,7 @@ AfterAll {
 
 Describe 'the plugin copy' {
     BeforeEach {
-        $script:HandlerCalled = $false; $script:InputDrained = $false; $script:InputRead = $false
+        $script:HandlerCalled = $false; $script:InputDrained = $false; $script:InputRead = $false; $script:NetworkCalls = @()
         $script:FakeOwner = 'S-1-5-18'; $script:FakeWriters = @(); $script:FakeLink = $false
         $script:NormaCopy = ''
         Remove-Item -LiteralPath $PolicyFile -Force -ErrorAction SilentlyContinue
@@ -48,6 +52,29 @@ Describe 'the plugin copy' {
         (Invoke-NormaHook -HookEvent 'preToolUse') | Should -BeExactly '{}'
         $HandlerCalled | Should -BeFalse
         $InputRead | Should -BeFalse
+        @($NetworkCalls).Count | Should -Be 0
+    }
+
+    It 'calls no network function for any hook event when SYSTEM owns the policy file' {
+        Set-Content -LiteralPath $PolicyFile -Value '{}'
+        foreach ($hookEvent in 'sessionStart', 'userPromptSubmitted', 'agentStop', 'preToolUse') {
+            (Invoke-NormaHook -HookEvent $hookEvent) | Should -BeExactly '{}'
+        }
+        @($NetworkCalls).Count | Should -Be 0
+    }
+
+    It 'drops a hook input above 1 MB that nobody reads, without an error' {
+        $script = '. "' + (Join-Path $Root 'scripts\lib\ManagedPolicy.ps1') + '"; Clear-NormaHookInput; exit 0'
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = 'powershell'
+        $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -Command "' + $script.Replace('"', '\"') + '"'
+        $info.UseShellExecute = $false; $info.RedirectStandardInput = $true; $info.CreateNoWindow = $true
+        $process = [System.Diagnostics.Process]::Start($info)
+        $bytes = [System.Text.Encoding]::ASCII.GetBytes('a' * 1500000)
+        $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+        $process.StandardInput.Close()
+        $process.WaitForExit(30000) | Should -BeTrue
+        $process.ExitCode | Should -Be 0
     }
 
     It 'prints {} when the Administrators group owns the policy file' {

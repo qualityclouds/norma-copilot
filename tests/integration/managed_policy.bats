@@ -146,3 +146,32 @@ final_line() { printf '%s\n' "$output" | tail -n 1; }
   [ "$status" -eq 0 ]
   [[ $(final_line) != *'"permissionDecision"'* ]]
 }
+
+# ms_of_plugin_hook SCRIPT JSON: the time of one run of the plugin command, as the user nobody, in milliseconds.
+ms_of_plugin_hook() {
+  HOOK_SCRIPT=$1 HOOK_INPUT=$2 python3 -I -c '
+import os, subprocess, time
+start = time.perf_counter()
+subprocess.run(["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "bash", os.environ["HOOK_SCRIPT"], "preToolUse"], input=os.environ["HOOK_INPUT"].encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print(int((time.perf_counter() - start) * 1000))
+'
+}
+
+median_of_ten() {
+  local i
+  for i in $(seq 1 10); do ms_of_plugin_hook "$1" "$2"; done | sort -n | sed -n 5p
+}
+
+@test "the stand-down path takes at most 50 ms more than the QSA-2921 hook, also with an input above 1 MB" {
+  local ref=${NORMA_BASELINE_REF:-cb2dda6} input before after
+  git -C "$REPO_ROOT_DIR" cat-file -e "$ref^{commit}" 2> /dev/null || skip "the history has no QSA-2921 commit"
+  mkdir -p "$BATS_TEST_TMPDIR/baseline"
+  git -C "$REPO_ROOT_DIR" archive "$ref" scripts config plugin.json | tar -x -C "$BATS_TEST_TMPDIR/baseline"
+  chmod -R go+rX "$BATS_TEST_TMPDIR/baseline"
+  input=$(python3 -I -c 'import json, sys; print(json.dumps({"toolName": "bash", "toolArgs": {"command": "echo " + "a" * 1500000}}))')
+  before=$(median_of_ten "$BATS_TEST_TMPDIR/baseline/scripts/norma-hook.sh" "$input")
+  install_policy_file
+  after=$(median_of_ten "$REPO_ROOT_DIR/scripts/norma-hook.sh" "$input")
+  echo "baseline: $before ms, stand-down: $after ms" >&3
+  [ "$after" -le $((before + 50)) ]
+}

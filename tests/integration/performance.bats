@@ -3,6 +3,8 @@
 #   preToolUse for a command that is not a commit: at most 0.2 s
 #   userPromptSubmitted in a repository with 10000 files: at most 2 s
 #   agentStop with 20 changed files (the local work, the stub answers at once): at most 3 s
+#   managed install (QSA-2927): preToolUse for a command that is not a commit takes at most 50 ms more than the QSA-2921 hook
+#   (median of 10 runs, same machine, same input). The stand-down path is measured in managed_policy.bats, as root.
 bats_require_minimum_version 1.5.0
 
 # shellcheck source=helpers/repo.sh
@@ -46,6 +48,25 @@ login() {
   ms=$(median_ms 5 preToolUse "$(pre_tool_input "$REPO" 'ls -la')")
   echo "median: $ms ms" >&3
   [ "$ms" -le 200 ]
+}
+
+# baseline_copy: the scripts of the QSA-2921 commit (or NORMA_BASELINE_REF) in a folder, the path in BASELINE. Skips when the history lacks it.
+baseline_copy() {
+  local ref=${NORMA_BASELINE_REF:-cb2dda6}
+  git -C "$REPO_ROOT_DIR" cat-file -e "$ref^{commit}" 2> /dev/null || skip "the history has no QSA-2921 commit"
+  BASELINE=$BATS_TEST_TMPDIR/baseline
+  mkdir -p "$BASELINE"
+  git -C "$REPO_ROOT_DIR" archive "$ref" scripts config plugin.json | tar -x -C "$BASELINE"
+}
+
+@test "preToolUse for a command that is not a commit takes at most 50 ms more than the QSA-2921 hook" {
+  baseline_copy
+  local input before after
+  input=$(pre_tool_input "$REPO" 'ls -la')
+  before=$(HOOK_SCRIPT="$BASELINE/scripts/norma-hook.sh" median_ms 10 preToolUse "$input")
+  after=$(HOOK_SCRIPT="$REPO_ROOT_DIR/scripts/norma-hook.sh" median_ms 10 preToolUse "$input")
+  echo "baseline: $before ms, now: $after ms" >&3
+  [ "$after" -le $((before + 50)) ]
 }
 
 @test "userPromptSubmitted in a repository with 10000 files takes at most 2 s" {

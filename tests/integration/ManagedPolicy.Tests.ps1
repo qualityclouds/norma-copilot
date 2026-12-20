@@ -96,4 +96,13 @@ Describe 'the managed policy of Copilot on Windows' -Tag 'Integration', 'Require
         ($policy -join "`n") | Should -BeLike '*"permissionDecision": "deny"*'
         @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'hook' }).Count | Should -Be 1
     }
+
+    It 'makes the plugin copy print {} for a preToolUse input above 1 MB while the policy file is present' {
+        Install-TestPolicyFile
+        $large = @{ sessionId = 's1'; cwd = $Repo; toolCallId = 'call-2'; toolName = 'powershell'; toolArgs = @{ command = ('echo ' + ('a' * 1500000)) } }
+        $result = Invoke-NormaScript $Stub 'preToolUse' $large $Data
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Be @('{}')
+        @(Get-StubLog $Stub | Where-Object { $_.kind -eq 'hook' }).Count | Should -Be 0
+    }
 }
